@@ -58,7 +58,7 @@ def build_app(dist_dir: Path) -> Path:
     if sys.platform != "darwin":
         raise SystemExit("build_macos.py deve essere eseguito su macOS.")
 
-    png_src = ROOT / "assets" / "logo_light.png"
+    png_src = ROOT / "assets" / "logo_256.png"
     icns_path = ROOT / "build" / "KaioScale.icns"
     if png_src.exists():
         generate_icns(png_src, icns_path)
