@@ -2,6 +2,11 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [1.0.3] — Fix Crash OpenFOAM sul Punto E (Partenza con Lift -4.5 cm)
+
+### Corretto
+- **Fix definitivo del crash sul Punto E (`E_lift45` / partenza con lift giù -4.5 cm):** proporzionata dinamicamente la suddivisione verticale `blockMesh` (`ny_bot`/`ny_top`) e il grading (`0.50`/`2.00`) attorno a `waterline_y_m` per mantenere celle uniformi attraverso `amiCylinder` (eliminando le facce `cyclicAMI` a peso nullo/eccessivo `min=0, max=3.5`), e passato `GAMG` a `smoother GaussSeidel` con `cacheAgglomeration false` per stabilità incondizionata su mesh rotanti `cyclicAMI`.
+
 ## [1.0.2] — Fix Setup OpenFOAM Homebrew, Fix Certificati SSL OTA & Ottimizzazioni Native macOS
 
 ### Corretto
