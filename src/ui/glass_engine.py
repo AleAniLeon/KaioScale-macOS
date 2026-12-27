@@ -128,6 +128,8 @@ class GlassBackdropWidget(QWidget):
         self._cache_glass_pm: QPixmap | None = None
         self._cache_low_img: QImage | None = None
         self._cache_key: tuple = ()
+        self._cache_tinted_pm: QPixmap | None = None
+        self._cache_tinted_key: tuple = ()
         self._noise_tile: QPixmap | None = None
 
         # Pre-computed deterministic ambient dust particles (ultra-subtle luxury motion)
@@ -157,6 +159,8 @@ class GlassBackdropWidget(QWidget):
         self._cache_pm = None
         self._cache_glass_pm = None
         self._cache_low_img = None
+        self._cache_tinted_pm = None
+        self._cache_tinted_key = ()
         self.update()
         # Trigger lightweight repaint of all visible FrostedGlassCard children (invalidate cached shells too)
         for ch in self.findChildren(QFrame):
@@ -193,6 +197,8 @@ class GlassBackdropWidget(QWidget):
         self._cache_pm = None
         self._cache_glass_pm = None
         self._cache_low_img = None
+        self._cache_tinted_pm = None
+        self._cache_tinted_key = ()
 
     def _ensure_backdrops(self) -> tuple[QPixmap, QPixmap, QImage]:
         t0 = time.perf_counter()
@@ -299,24 +305,39 @@ class GlassBackdropWidget(QWidget):
         tm = get_theme_manager()
         eff_trans = tm.effective_transparency / 100.0
         tint_f = tm.glass_tint / 100.0
-
-        # Always clear dirty rect to pure transparent first on WA_TranslucentBackground top-level windows
-        # so partial child repaints, modal closes, or 100% transparency NEVER leave doubled/ghost pixels!
-        p = QPainter(self)
-        p.setCompositionMode(QPainter.CompositionMode_Source)
-        p.fillRect(event.rect(), Qt.transparent)
-        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        er = event.rect()
 
         # At 100% window transparency, leave the outer window canvas 100% see-through (alpha=0)
         # so the real Windows/macOS desktop & windows behind KaioScale shine directly through!
         bg_opacity = max(0.0, min(1.0, (1.0 - eff_trans) * (0.28 + 0.72 * tint_f)))
         if bg_opacity <= 0.004:
+            p = QPainter(self)
+            p.setCompositionMode(QPainter.CompositionMode_Source)
+            p.fillRect(er, Qt.transparent)
             p.end()
             return
 
+        # Build cached tinted backdrop BEFORE opening QPainter(self) (zero nested QPainter!)
         pm = self.backdrop_pixmap()
-        p.setOpacity(bg_opacity)
-        p.drawPixmap(0, 0, pm)
+        tkey = (int(pm.cacheKey()), int(round(bg_opacity * 255.0)))
+        if self._cache_tinted_pm is None or self._cache_tinted_key != tkey:
+            if bg_opacity >= 0.996:
+                self._cache_tinted_pm = pm
+            else:
+                tpm = QPixmap(pm.size())
+                tpm.fill(Qt.transparent)
+                tp = QPainter(tpm)
+                tp.setOpacity(bg_opacity)
+                tp.drawPixmap(0, 0, pm)
+                tp.end()
+                self._cache_tinted_pm = tpm
+            self._cache_tinted_key = tkey
+
+        # Direct CompositionMode_Source overwrite clears any stale translucent pixels AND avoids per-frame alpha blending!
+        p = QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode_Source)
+        p.drawPixmap(er, self._cache_tinted_pm, er)
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
 
         # Ultra-subtle ambient light motes (Alta/Media quality, respects Reduce Motion)
         if not tm.reduce_motion and tm.effective_quality == "high" and tm.fx_intensity > 25 and bg_opacity > 0.08:

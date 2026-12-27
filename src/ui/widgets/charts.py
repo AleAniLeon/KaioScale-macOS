@@ -31,7 +31,7 @@ from src.ui.design_tokens import (
 pg.setConfigOptions(antialias=True, useOpenGL=False)
 
 
-def _decimate_display_xy(xs: np.ndarray, ys: np.ndarray, max_pts: int = 220) -> tuple[np.ndarray, np.ndarray]:
+def _decimate_display_xy(xs: np.ndarray, ys: np.ndarray, max_pts: int = 140) -> tuple[np.ndarray, np.ndarray]:
     """
     Display-only polyline decimation for 60 FPS pyqtgraph rendering (NEVER mutates saved results!).
     Preserves exact endpoints and global min/max extrema so peaks and valleys remain 100% accurate.
@@ -429,9 +429,13 @@ class DarkChartWidget(QWidget):
         gx = np.asarray(lap.get("x") or [], dtype=np.float64)
         gy = np.asarray(lap.get("y") or [], dtype=np.float64)
         if len(gx) < 10:
-            th = np.linspace(0, 2 * np.pi, 180)
+            th = np.linspace(0, 2 * np.pi, 140)
             gx = 210.0 * np.cos(th)
             gy = 70.0 * np.sin(th)
+        elif len(gx) > 160:
+            idx_g = np.linspace(0, len(gx) - 1, 160, dtype=np.int64)
+            gx = gx[idx_g]
+            gy = gy[idx_g]
         pw_gps.plot(gx, gy, pen=pg.mkPen(parse_color(pal.gauge_track), width=4.0))
 
         trail_len = 26
