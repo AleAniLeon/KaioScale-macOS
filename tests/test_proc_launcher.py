@@ -257,9 +257,16 @@ def test_centralized_launcher_utf16_cancel_and_5_consecutive_runs(tmp_path):
 
     time.sleep(0.3)
     # Grandchild PID must no longer exist
-    chk = run_external(["tasklist", "/FI", f"PID eq {grandchild_pid}", "/NH"], timeout_s=5.0)
-    assert chk.returncode == 0 and not chk.timed_out
-    assert str(grandchild_pid) not in chk.stdout, f"Grandchild PID {grandchild_pid} leaked after terminate_tree()!"
+    if sys.platform == "win32":
+        chk = run_external(["tasklist", "/FI", f"PID eq {grandchild_pid}", "/NH"], timeout_s=5.0)
+        assert chk.returncode == 0 and not chk.timed_out
+        assert str(grandchild_pid) not in chk.stdout, f"Grandchild PID {grandchild_pid} leaked after terminate_tree()!"
+    else:
+        chk = run_external(["ps", "-p", str(grandchild_pid), "-o", "stat="], timeout_s=5.0)
+        stat = (chk.stdout or "").strip()
+        assert not stat or stat.startswith("Z"), (
+            f"Grandchild PID {grandchild_pid} leaked after terminate_tree()! (ps stat={stat!r})"
+        )
 
 
 def test_preflight_checks_when_wsl_absent_and_present(monkeypatch):

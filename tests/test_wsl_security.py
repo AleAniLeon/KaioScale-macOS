@@ -35,11 +35,20 @@ def test_only_centralized_launcher_uses_subprocess_in_src():
 
 
 def test_wsl_path_quoting_blocks_spaces_and_metacharacters(tmp_path):
+    # Verify Windows drive -> /mnt/<drive> translation on all platforms
+    win_tricky = r"C:\Users\User With Spaces (Test) $HOME `id`; echo pwned"
+    wsl_win = windows_to_wsl_path(win_tricky)
+    assert wsl_win.startswith("/mnt/c/")
+    assert "$HOME" in wsl_win
+
     tricky_dir = tmp_path / "User With Spaces (Test) $HOME `id`; echo pwned"
     tricky_dir.mkdir(parents=True, exist_ok=True)
 
     wsl_p = windows_to_wsl_path(str(tricky_dir))
-    assert wsl_p.startswith("/mnt/")
+    if sys.platform == "win32":
+        assert wsl_p.startswith("/mnt/")
+    else:
+        assert wsl_p.startswith("/")
     assert "$HOME" in wsl_p
 
     backend_info = {

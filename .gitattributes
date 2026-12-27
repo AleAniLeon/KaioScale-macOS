@@ -1,1 +1,8 @@
+*.step binary
+*.stp binary
+*.stl binary
+*.png binary
+*.icns binary
+*.ico binary
 *.sh text eol=lf
+*.pem text eol=lf
