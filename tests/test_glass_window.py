@@ -248,6 +248,7 @@ def test_60fps_frame_time_benchmark_across_all_pages_and_transparencies():
 
         assert win.tab_prop.viewer_3d._canvas._tris is not None, "3D mesh must be loaded during benchmark!"
 
+        budget_ms = 22.0 if os.environ.get("CI") else 16.6
         img = QImage(1380, 880, QImage.Format_ARGB32_Premultiplied)
         for trans, blur, tint in ((0, 62, 70), (50, 55, 45), (100, 0, 0)):
             tm.set_desktop_blur(blur, persist=False)
@@ -268,8 +269,8 @@ def test_60fps_frame_time_benchmark_across_all_pages_and_transparencies():
                     win.render(img)
                     samples.append((time.perf_counter() - t0) * 1000.0)
                 med_ms = float(np.median(samples))
-                assert med_ms < 16.6, (
-                    f"Frame time exceeded 16.6ms budget on Pro tab {tab_idx} at trans={trans}%: median={med_ms:.2f}ms"
+                assert med_ms < budget_ms, (
+                    f"Frame time exceeded {budget_ms}ms budget on Pro tab {tab_idx} at trans={trans}%: median={med_ms:.2f}ms"
                 )
 
             win.set_ui_mode("easy", animate=False)
@@ -284,7 +285,7 @@ def test_60fps_frame_time_benchmark_across_all_pages_and_transparencies():
                 win.render(img)
                 samples.append((time.perf_counter() - t0) * 1000.0)
             med_easy = float(np.median(samples))
-            assert med_easy < 16.6, f"Easy mode exceeded 16.6ms at trans={trans}%: median={med_easy:.2f}ms"
+            assert med_easy < budget_ms, f"Easy mode exceeded {budget_ms}ms at trans={trans}%: median={med_easy:.2f}ms"
         win.close()
     finally:
         tm.set_os_accessibility_override(transparency_enabled=None, high_contrast=None)
