@@ -128,34 +128,47 @@ def _get_physical_ram_gb() -> float:
 
 
 def detect_macos_openfoam() -> dict:
-    """Detect native OpenFOAM v2412 installation on macOS (Homebrew, OpenFOAM.app volume, or PATH)."""
+    """Detect native OpenFOAM installation on macOS (Homebrew gerlero/openfoam, OpenFOAM.app, or etc/bashrc)."""
     if sys.platform != "darwin":
         return {"available": False, "ready": False, "reason": "Solo macOS"}
 
-    # 1. Direct CLI wrapper (e.g., Homebrew gerlero/openfoam/openfoam -> `openfoam2412` or `openfoam`)
-    for wrapper in ("openfoam2412", "openfoam"):
+    # 1. Direct CLI wrapper (Homebrew `gerlero/openfoam/openfoam` or `/Applications/OpenFOAM*.app/Contents/Resources/etc/openfoam`)
+    wrapper_candidates: list[str] = []
+    for wrapper in ("openfoam", "openfoam2412", "openfoam2506", "openfoam2512"):
         wpath = shutil.which(wrapper)
-        if not wpath:
-            for prefix in ("/opt/homebrew/bin", "/usr/local/bin"):
-                cand = os.path.join(prefix, wrapper)
-                if os.path.isfile(cand) and os.access(cand, os.X_OK):
-                    wpath = cand
-                    break
-        if wpath:
-            p = run_external([wpath, "-c", "command -v interFoam && command -v mpirun"], timeout_s=10.0)
+        if wpath and wpath not in wrapper_candidates:
+            wrapper_candidates.append(wpath)
+        for prefix in ("/opt/homebrew/bin", "/usr/local/bin"):
+            cand = os.path.join(prefix, wrapper)
+            if os.path.isfile(cand) and os.access(cand, os.X_OK) and cand not in wrapper_candidates:
+                wrapper_candidates.append(cand)
+    for app_wrapper in sorted(glob.glob("/Applications/OpenFOAM*.app/Contents/Resources/etc/openfoam"), reverse=True):
+        if os.path.isfile(app_wrapper) and os.access(app_wrapper, os.X_OK) and app_wrapper not in wrapper_candidates:
+            wrapper_candidates.append(app_wrapper)
+
+    for wpath in wrapper_candidates:
+        # `gerlero/openfoam-app` syntax is `openfoam bash -c "..."` (fallback to `-c` for legacy wrappers)
+        for style, probe_argv in (
+            ("bash_arg", [wpath, "bash", "-c", "command -v interFoam && command -v mpirun"]),
+            ("dash_c", [wpath, "-c", "command -v interFoam && command -v mpirun"]),
+        ):
+            p = run_external(probe_argv, timeout_s=12.0)
             if p.returncode == 0 and "interFoam" in p.stdout:
                 return {
                     "available": True,
                     "ready": True,
                     "mode": "wrapper",
                     "wrapper": wpath,
+                    "wrapper_style": style,
                     "has_mpi": "mpirun" in p.stdout,
                 }
 
-    # 2. Mounted OpenFOAM sparsebundle / Homebrew cellar etc/bashrc
+    # 2. Mounted OpenFOAM sparsebundle / OpenFOAM.app Resources / Homebrew cellar etc/bashrc
     rc_candidates = []
     if os.environ.get("KAIOSCALE_OF_ROOT"):
         rc_candidates.append(os.path.join(os.environ["KAIOSCALE_OF_ROOT"], "etc", "bashrc"))
+    rc_candidates.extend(sorted(glob.glob("/Applications/OpenFOAM*.app/Contents/Resources/etc/bashrc"), reverse=True))
+    rc_candidates.extend(sorted(glob.glob("/Volumes/OpenFOAM*/etc/bashrc"), reverse=True))
     rc_candidates.extend([
         "/Volumes/OpenFOAM-v2412/etc/bashrc",
         os.path.expanduser("~/OpenFOAM/OpenFOAM-v2412/etc/bashrc"),
@@ -167,7 +180,7 @@ def detect_macos_openfoam() -> dict:
     for rc in rc_candidates:
         if os.path.isfile(rc):
             probe = f"source {sh_quote(rc)} >/dev/null 2>&1; command -v interFoam && command -v mpirun"
-            p = run_external(["/bin/bash", "-lc", probe], timeout_s=10.0)
+            p = run_external(["/bin/bash", "-lc", probe], timeout_s=12.0)
             if p.returncode == 0 and "interFoam" in p.stdout:
                 return {
                     "available": True,
@@ -177,7 +190,7 @@ def detect_macos_openfoam() -> dict:
                     "has_mpi": "mpirun" in p.stdout,
                 }
 
-    return {"available": False, "ready": False, "reason": "OpenFOAM v2412 nativo macOS non installato"}
+    return {"available": False, "ready": False, "reason": "OpenFOAM nativo macOS non installato"}
 
 
 def detect_docker_openfoam() -> dict:
@@ -429,6 +442,7 @@ checkMesh > log.checkMesh 2>&1 || true
                 source_line = f'set +u; source {sh_quote(mac_info["bashrc"])}; set -u\n'
             sh_script = f"""#!/bin/bash
 set -eo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${{PATH:-}}"
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 {source_line}cd {sh_quote(case_dir)}
@@ -445,8 +459,16 @@ echo "=== SOLVE DONE ==="
             except Exception:
                 pass
             if mac_info.get("mode") == "wrapper" and mac_info.get("wrapper"):
-                return btype, [mac_info["wrapper"], "-c", f"bash {sh_quote(sh_path)} {np_int}"]
-            return btype, ["/bin/bash", sh_path, str(np_int)]
+                w_style = mac_info.get("wrapper_style", "bash_arg")
+                if w_style == "dash_c":
+                    base_cmd = [mac_info["wrapper"], "-c", f"bash {sh_quote(sh_path)} {np_int}"]
+                else:
+                    base_cmd = [mac_info["wrapper"], "bash", sh_path, str(np_int)]
+            else:
+                base_cmd = ["/bin/bash", sh_path, str(np_int)]
+            if sys.platform == "darwin" and shutil.which("caffeinate"):
+                return btype, ["caffeinate", "-i", *base_cmd]
+            return btype, base_cmd
 
         # docker_openfoam backend
         doc_info = backend_info.get("docker_openfoam") or {}

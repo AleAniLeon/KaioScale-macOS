@@ -95,24 +95,57 @@ def _run_smoke_test(log) -> int:
     export_results_json(str(smoke_dir / "smoke.json"), pd, sim, win._comparison_items)
     export_results_pdf(str(smoke_dir / "smoke.pdf"), pd, sim, win._comparison_items)
 
+    # Verify bundled TLS root CAs for HTTPS OTA updates inside frozen macOS .app
+    from src.core.updater import _build_ssl_context
+    ctx = _build_ssl_context()
+    assert ctx is not None, "TLS SSLContext initialization failed"
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        import certifi
+        assert os.path.isfile(certifi.where()), f"Bundled certifi CA missing inside .app: {certifi.where()}"
+
     log.info("Smoke test passed cleanly: lap=%s s, vmax=%s km/h", sim["lap"]["lap_time_s"], sim["lap"]["vmax_kmh"])
     print(f"SMOKE_TEST_OK lap={sim['lap']['lap_time_s']} vmax={sim['lap']['vmax_kmh']} cmp={len(win._comparison_items)}")
     win.close()
     return 0
 
 
+def _bootstrap_macos_runtime_env() -> None:
+    """Ensure Homebrew/Docker PATH and bundled CA certificates are configured when launched from Finder/Dock."""
+    if sys.platform != "darwin":
+        return
+    cur_path = os.environ.get("PATH", "")
+    extra = [p for p in ("/opt/homebrew/bin", "/usr/local/bin") if p not in cur_path.split(":")]
+    if extra:
+        os.environ["PATH"] = ":".join(extra + ([cur_path] if cur_path else []))
+    try:
+        import certifi
+        ca = certifi.where()
+        if ca and os.path.isfile(ca):
+            os.environ.setdefault("SSL_CERT_FILE", ca)
+            os.environ.setdefault("REQUESTS_CA_BUNDLE", ca)
+    except Exception:
+        pass
+
+
 def main() -> int:
+    _bootstrap_macos_runtime_env()
     ensure_valid_stdio()
     log = setup_logging()
     _install_exception_hook(log)
     _cleanup_legacy_state()
 
-    # Clean up any leftover rotated binary from a previous OTA self-update
+    # Clean up any leftover rotated binary/bundle from a previous OTA self-update
     try:
-        from src.core.config import get_app_root
+        import shutil
+        from src.core.config import get_app_root, get_macos_app_bundle
         old_exe = get_app_root() / "KaioScale.exe.old"
         if old_exe.exists():
             old_exe.unlink()
+        mac_bundle = get_macos_app_bundle()
+        if mac_bundle is not None:
+            old_bundle = Path(f"{mac_bundle}.old")
+            if old_bundle.exists():
+                shutil.rmtree(old_bundle, ignore_errors=True)
     except Exception:
         pass
 

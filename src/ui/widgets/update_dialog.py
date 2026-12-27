@@ -136,7 +136,8 @@ class UpdateDialog(QDialog):
             install_dir = get_app_root()
             exe_target = Path(sys.executable) if self._is_compiled else (install_dir / "KaioScale.exe")
 
-        self.lbl_status.setText("Verifica superata! Riavvio automatico e applicazione aggiornamento in corso...")
+        self.lbl_status.setText(f"Verifica superata! Chiusura e riavvio automatico con v{self.remote_ver}…")
+        QApplication.processEvents()
         parent_win = self.parent()
         if parent_win is not None and getattr(parent_win, "_worker", None) is not None:
             try:
@@ -148,5 +149,5 @@ class UpdateDialog(QDialog):
         launch_detached_updater(ps)
         self.accept()
         QApplication.quit()
-        # Ensure frozen Nuitka executable releases file locks quickly for self-update & relaunch
+        # Ensure frozen bundle releases file locks quickly so the updater swaps & relaunches cleanly
         QTimer.singleShot(150, lambda: os._exit(0))

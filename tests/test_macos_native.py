@@ -42,9 +42,12 @@ def test_macos_version_and_cfd_runner_scripts(tmp_path):
         n_procs=4,
     )
     assert btype == "macos_native"
-    assert cmd[0] == "/opt/homebrew/bin/openfoam2412"
+    eff_cmd = cmd[2:] if cmd[:2] == ["caffeinate", "-i"] else cmd
+    assert eff_cmd[0] == "/opt/homebrew/bin/openfoam2412"
+    assert eff_cmd[1] == "bash"
     sh_txt = (case_mac / "run_macos.sh").read_text(encoding="utf-8")
     assert "snappyHexMesh" in sh_txt and "interFoam -parallel" in sh_txt
+    assert "/opt/homebrew/bin" in sh_txt
 
     # 2. Docker / Colima OpenFOAM v2412 runner script
     case_doc = tmp_path / "mac_docker_case"
@@ -120,3 +123,39 @@ def test_macos_all_ui_features_blades_dock_cancel_comparison_and_rings():
     app.processEvents()
 
     win.close()
+
+
+def test_macos_homebrew_script_ssl_certifi_and_ota_relaunch(tmp_path):
+    """Verify Homebrew setup script fixes (--no-quarantine removed, explicit tap), TLS CA context, and OTA relaunch."""
+    import ssl
+    from src.core.updater import _build_ssl_context, build_macos_apply_update_script
+
+    setup_sh = (ROOT / "installer" / "setup_openfoam_macos.sh").read_text(encoding="utf-8")
+    assert "--no-quarantine" not in setup_sh, "Deprecated --no-quarantine breaks Homebrew 5.x!"
+    assert "brew tap gerlero/openfoam" in setup_sh
+    assert "gerlero/openfoam/openfoam" in setup_sh
+    assert "bash -c" in setup_sh
+
+    ctx = _build_ssl_context()
+    assert isinstance(ctx, ssl.SSLContext)
+    stats = ctx.cert_store_stats()
+    assert stats.get("x509_ca", 0) > 0, f"TLS SSLContext loaded 0 root CA certificates: {stats}"
+
+    dummy_pkg = tmp_path / "KaioScale_macOS_Patch_v1.0.2.zip"
+    dummy_pkg.write_bytes(b"PK")
+    sh_p = build_macos_apply_update_script(
+        "macos_zip",
+        dummy_pkg,
+        tmp_path / "KaioScale.app",
+        wait_pid=999999,
+        relaunch_target=tmp_path / "KaioScale.app",
+        log_path=tmp_path / "ota.log",
+    )
+    sh_txt = sh_p.read_text(encoding="utf-8")
+    assert "xattr -dr com.apple.quarantine" in sh_txt
+    assert 'touch "$APP_BUNDLE"' in sh_txt
+    assert 'open -n "$LAUNCH_TARGET"' in sh_txt
+    assert 'Contents/MacOS/KaioScale' in sh_txt
+    if sys.platform != "win32":
+        r = subprocess.run(["/bin/bash", "-n", str(sh_p)], capture_output=True, text=True, timeout=10)
+        assert r.returncode == 0, f"Syntax error in apply_ota_update.sh: {r.stderr}"

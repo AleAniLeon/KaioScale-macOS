@@ -197,8 +197,10 @@ class EnvironmentWizardDialog(QDialog):
             doc_of = st.get("docker_openfoam", {})
             mac_ready = bool(mac_of.get("available"))
             doc_ready = bool(doc_of.get("available"))
+            mac_detail = mac_of.get("wrapper") or mac_of.get("bashrc") or ""
             mac_badge = (
                 f"<span style='color:{pal.success}; font-weight:700;'>● PRONTO</span>"
+                + (f" <span style='color:{pal.text_muted};'>({mac_detail})</span>" if mac_detail else "")
                 if mac_ready
                 else f"<span style='color:{pal.warning};'>Non installato</span>"
             )
@@ -210,8 +212,8 @@ class EnvironmentWizardDialog(QDialog):
             txt = (
                 f"<b>RAM Sistema:</b> {st.get('ram_gb')} GB {'(OK)' if st.get('ram_ok') else '(consigliati ≥ 8 GB)'}  •  "
                 f"<b>Disco Libero:</b> {st.get('disk_free_gb')} GB<br>"
-                f"<b>CPU Logical Cores (MPI default N−1):</b> {st.get('cpu_total')} totali → {st.get('cpu_default_mpi')} usati<br>"
-                f"<b>1. OpenFOAM v2412 Nativo macOS (Homebrew):</b> {mac_badge}<br>"
+                f"<b>CPU Core Fisici (MPI default):</b> {st.get('cpu_physical', st.get('cpu_total'))} fisici / {st.get('cpu_total')} thread → {st.get('cpu_default_mpi')} usati<br>"
+                f"<b>1. OpenFOAM Nativo macOS (Homebrew gerlero/openfoam):</b> {mac_badge}<br>"
                 f"<b>2. OpenFOAM v2412 Docker / Colima:</b> {doc_badge}<br>"
                 f"<b>Backend Attivo Selezionato:</b> <span style='color:{act_col}; font-weight:700;'>{active}</span>"
             )

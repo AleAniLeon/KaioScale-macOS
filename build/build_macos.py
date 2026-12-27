@@ -98,6 +98,8 @@ def build_app(dist_dir: Path) -> Path:
         "--collect-all",
         "OCP",
         "--collect-data",
+        "certifi",
+        "--collect-data",
         "matplotlib",
         "--hidden-import",
         "matplotlib.backends.backend_qtagg",

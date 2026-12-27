@@ -17,6 +17,7 @@ import base64
 import hashlib
 import os
 import shlex
+import ssl
 import sys
 import urllib.parse
 import urllib.request
@@ -37,6 +38,27 @@ from .config import (
 )
 from .proc_launcher import spawn_detached_powershell, spawn_detached_shell_script
 from .version import APP_VERSION, get_ota_manifest_url, is_ota_configured, is_newer_version
+
+
+def _build_ssl_context() -> ssl.SSLContext:
+    """
+    Build a verified TLS context that always works inside frozen macOS `.app` bundles
+    (where Python.org OpenSSL lacks system CA paths unless `certifi` or `/etc/ssl/cert.pem` is loaded).
+    """
+    try:
+        import certifi
+        ca_bundle = certifi.where()
+        if ca_bundle and os.path.isfile(ca_bundle):
+            return ssl.create_default_context(cafile=ca_bundle)
+    except Exception:
+        pass
+    for fallback_ca in ("/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem"):
+        if os.path.isfile(fallback_ca):
+            try:
+                return ssl.create_default_context(cafile=fallback_ca)
+            except Exception:
+                pass
+    return ssl.create_default_context()
 
 
 def _validate_ota_url(url: str) -> None:
@@ -106,7 +128,8 @@ def fetch_update_manifest(manifest_url: str | None = None, timeout_s: float = 8.
     try:
         _validate_ota_url(url)
         req = urllib.request.Request(url, headers={"User-Agent": f"KaioScale/{APP_VERSION}"})
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        ssl_ctx = _build_ssl_context() if url.lower().startswith("https://") else None
+        with urllib.request.urlopen(req, timeout=timeout_s, context=ssl_ctx) as resp:
             raw_bytes = resp.read(1_048_576 + 1)
             if len(raw_bytes) > 1_048_576:
                 raise ValueError("Manifest OTA supera il limite di sicurezza (1 MB).")
@@ -197,11 +220,12 @@ def download_and_verify_package(pkg_info: dict, dest_dir: Path | None = None, pr
     final_path = out_dir / filename
 
     req = urllib.request.Request(url, headers={"User-Agent": f"KaioScale/{APP_VERSION}"})
+    ssl_ctx = _build_ssl_context() if url.lower().startswith("https://") else None
     hasher = hashlib.sha256()
     received = 0
     max_allowed = expected_size if expected_size > 0 else (750 * 1024 * 1024)
 
-    with urllib.request.urlopen(req, timeout=30.0) as resp:
+    with urllib.request.urlopen(req, timeout=30.0, context=ssl_ctx) as resp:
         total = expected_size or int(resp.headers.get("Content-Length") or 0)
         with open(tmp_path, "wb") as f:
             while True:
@@ -335,6 +359,7 @@ if [ -n "${{SRC_APP:-}}" ] && [ -d "$SRC_APP" ]; then
     mv "$SRC_APP" "$APP_BUNDLE"
     rm -rf "$OLD_BUNDLE" 2>/dev/null || true
     xattr -dr com.apple.quarantine "$APP_BUNDLE" 2>/dev/null || true
+    touch "$APP_BUNDLE" 2>/dev/null || true
     log_ota "Updated macOS app bundle installed cleanly at: $APP_BUNDLE"
 else
     # Flat directory delta payload fallback (used in tests or non-bundle directories)
@@ -348,7 +373,7 @@ rm -rf "$STAGE_DIR" 2>/dev/null || true
 if [ -e "$LAUNCH_TARGET" ]; then
     log_ota "Relaunching updated application: $LAUNCH_TARGET"
     if [ "${{LAUNCH_TARGET##*.}}" = "app" ] && command -v open >/dev/null 2>&1; then
-        open -n "$LAUNCH_TARGET"
+        open -n "$LAUNCH_TARGET" || "$LAUNCH_TARGET/Contents/MacOS/KaioScale" >/dev/null 2>&1 &
     elif [ -x "$LAUNCH_TARGET" ]; then
         "$LAUNCH_TARGET" >/dev/null 2>&1 &
     else

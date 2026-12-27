@@ -190,18 +190,35 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
             _msg(ns_win, b"setHasShadow:", None, (ctypes.c_bool,), True)
 
             # 2. Manage behind-window NSVisualEffectView for real macOS desktop blur
+            class _NSPoint(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+            class _NSSize(ctypes.Structure):
+                _fields_ = [("width", ctypes.c_double), ("height", ctypes.c_double)]
+
+            class _NSRect(ctypes.Structure):
+                _fields_ = [("origin", _NSPoint), ("size", _NSSize)]
+
             content_view = _msg(ns_win, b"contentView")
             ve_ptr = _MACOS_VE_VIEWS.get(ns_win)
             if want_blur and content_view:
+                w_px = max(1.0, float(widget.width()))
+                h_px = max(1.0, float(widget.height()))
+                frame_rect = _NSRect(_NSPoint(0.0, 0.0), _NSSize(w_px, h_px))
                 if not ve_ptr:
                     ve_cls = objc.objc_getClass(b"NSVisualEffectView")
                     ve_alloc = _msg(ve_cls, b"alloc")
-                    ve_ptr = _msg(ve_alloc, b"init")
+                    ve_ptr = _msg(ve_alloc, b"initWithFrame:", ctypes.c_void_p, (_NSRect,), frame_rect)
                     if ve_ptr:
                         # NSViewWidthSizable | NSViewHeightSizable = 2 | 16 = 18
                         _msg(ve_ptr, b"setAutoresizingMask:", None, (ctypes.c_ulong,), 18)
                         _msg(ve_ptr, b"setBlendingMode:", None, (ctypes.c_long,), 0)  # BehindWindow
                         _msg(ve_ptr, b"setState:", None, (ctypes.c_long,), 1)         # Active
+                        _msg(ve_ptr, b"setWantsLayer:", None, (ctypes.c_bool,), True)
+                        layer = _msg(ve_ptr, b"layer")
+                        if layer:
+                            _msg(layer, b"setCornerRadius:", None, (ctypes.c_double,), 24.0 if not transient else 18.0)
+                            _msg(layer, b"setMasksToBounds:", None, (ctypes.c_bool,), True)
                         # Insert below Qt's view (NSWindowBelow = -1)
                         _msg(
                             content_view,
@@ -213,6 +230,8 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
                             None,
                         )
                         _MACOS_VE_VIEWS[ns_win] = ve_ptr
+                else:
+                    _msg(ve_ptr, b"setFrame:", None, (_NSRect,), frame_rect)
                 if ve_ptr:
                     # Material: HUDWindow (13) / Popover (6) / UnderWindowBackground (21)
                     mat = 13 if (transient or d_blur >= 60) else 21

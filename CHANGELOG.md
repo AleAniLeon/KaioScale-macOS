@@ -2,6 +2,17 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [1.0.2] — Fix Setup OpenFOAM Homebrew, Fix Certificati SSL OTA & Ottimizzazioni Native macOS
+
+### Corretto
+- **Fix installazione OpenFOAM nativo macOS (Homebrew):** rimossa l'opzione obsoleta `--no-quarantine` da `setup_openfoam_macos.sh`, aggiunto `brew tap gerlero/openfoam` esplicito, rimozione automatica della quarantena su `/Applications/OpenFOAM*.app`, supporto completo alla sintassi reale `openfoam bash -c` / `openfoam bash <script>` e rilevamento automatico di `/Applications/OpenFOAM*.app` anche quando KaioScale viene avviato dal Finder/Dock.
+- **Fix errore `SSL: CERTIFICATE_VERIFY_FAILED` negli aggiornamenti OTA macOS:** incluso il bundle di certificati root `certifi` dentro `KaioScale.app` (`--collect-data certifi`), configurazione automatica `SSL_CERT_FILE` all'avvio e contesto TLS esplicito su tutte le richieste HTTPS di controllo/download OTA.
+- **Riavvio automatico OTA macOS irrobustito:** aggiunta pulizia quarantena + aggiornamento timestamp bundle (`touch`) per LaunchServices + fallback diretto su `Contents/MacOS/KaioScale` qualora `open -n` fallisca, così l'app si aggiorna e si riapre da sola come su Windows.
+
+### Migliorato
+- **Vibrancy nativa macOS (`NSVisualEffectView`) immediata con angoli arrotondati:** inizializzazione del frame su `initWithFrame:` e clipping del layer arrotondato all'apertura della finestra senza attendere il primo ridimensionamento.
+- **Prevenzione App Nap / sospensione durante CFD:** esecuzione OpenFOAM su macOS protetta con `caffeinate -i` per evitare rallentamenti o stop su MacBook durante simulazioni lunghe, più bootstrap automatico di `/opt/homebrew/bin` e `/usr/local/bin` nel `PATH`.
+
 ## [1.0.1] — Ottimizzazione Velocità CFD OpenFOAM (~10× più veloce) & Controlli Rapidi
 
 ### Migliorato
