@@ -183,7 +183,10 @@ def windows_to_wsl_path(win_path: str | Path, distro: str | None = None, wsl_exe
     s = str(win_path)
     if "\x00" in s or "\n" in s or "\r" in s:
         raise ValueError("Percorso non valido: contiene caratteri di controllo proibiti.")
-    abs_p = os.path.abspath(s).replace("\\", "/")
+    if len(s) >= 2 and s[1] == ":" and s[0].isalpha():
+        abs_p = s.replace("\\", "/")
+    else:
+        abs_p = os.path.abspath(s).replace("\\", "/")
 
     if distro and wsl_exe and os.path.isfile(wsl_exe):
         res = run_external(
