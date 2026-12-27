@@ -2,6 +2,13 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [1.0.1] — Ottimizzazione Velocità CFD OpenFOAM (~10× più veloce) & Controlli Rapidi
+
+### Migliorato
+- **Accelerazione Simulazione Completa OpenFOAM (~10×):** sostituito il solver di pressione `PCG/DIC` con `GAMG` (`DICGaussSeidel`, `cacheAgglomeration true`, `maxIter 60`), ottimizzati i sub-cicli MULES (`nAlphaSubCycles 2`, `nAlphaCorr 1`, `alphaApplyPrevCorr yes`) e `PIMPLE` (`nOuterCorrectors 1`), eliminando divergenze su `cyclicAMI` e crolli di `deltaT`.
+- **Auto-rilevamento core fisici reali (`hw.physicalcpu`):** imposta automaticamente il numero ottimale di rank MPI per massimizzare le prestazioni su Apple Silicon e Intel macOS.
+- **Controlli rapidi nella scheda Simulazione:** aggiunti selettore qualità/velocità mesh (`Veloce ~120k`, `Standard ~205k`, `Alta Def. ~420k`) e selettore core MPI sincronizzati con la scheda Parametri, aggiornamento badge per `point_id` e stima ETA adattiva.
+
 ## [1.0.0] — Prima Release Ufficiale macOS (Apple Silicon)
 
 ### Aggiunto

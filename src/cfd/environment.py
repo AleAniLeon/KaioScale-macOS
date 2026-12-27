@@ -12,7 +12,14 @@ import time
 import shutil
 import ctypes
 
-from src.core.config import get_cfd_work_dir, get_runs_dir, get_examples_dir, _is_writable_dir
+from src.core.config import (
+    get_cfd_work_dir,
+    get_runs_dir,
+    get_examples_dir,
+    _is_writable_dir,
+    detect_physical_cpu_cores,
+    detect_default_mpi_cores,
+)
 from src.core.proc_launcher import (
     SAFE_SUBPROCESS_SHIM as subprocess,
     run_external,
@@ -247,7 +254,8 @@ def get_system_requirements_status() -> dict:
             backend = "none"
 
     cpu_tot = os.cpu_count() or 2
-    cpu_def = max(1, cpu_tot - 1)
+    cpu_phys = detect_physical_cpu_cores()
+    cpu_def = detect_default_mpi_cores()
     return {
         "ram_gb": ram_gb,
         "ram_ok": ram_gb >= 7.5,
@@ -264,6 +272,7 @@ def get_system_requirements_status() -> dict:
         "docker_openfoam": doc_of,
         "active_backend": backend,
         "cpu_threads": cpu_tot,
+        "cpu_physical": cpu_phys,
         "cpu_total": cpu_tot,
         "cpu_default_mpi": cpu_def,
     }
