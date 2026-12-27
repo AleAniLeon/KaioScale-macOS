@@ -1,0 +1,122 @@
+"""
+Native macOS Feature, UI, CFD, Blade Detection, Comparison Layout & OTA Test Suite.
+Runs cleanly on both macOS (Apple Silicon / Intel) and cross-platform dev hosts.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import numpy as np
+from PySide6.QtWidgets import QApplication
+
+from src.cfd.environment import write_case_runner_script
+from src.core.version import APP_VERSION, OTA_GITHUB_REPO
+from src.ui.main_window import KaioScaleMainWindow
+from src.ui.widgets.prop_3d_viewer import _compute_blade_ids
+
+
+def test_macos_version_and_cfd_runner_scripts(tmp_path):
+    assert APP_VERSION.startswith("1.")
+    assert OTA_GITHUB_REPO == "AleAniLeon/KaioScale-macOS"
+
+    # 1. Native Homebrew macOS OpenFOAM runner script
+    case_mac = tmp_path / "mac_native_case"
+    case_mac.mkdir()
+    btype, cmd = write_case_runner_script(
+        str(case_mac),
+        {
+            "active_backend": "macos_native",
+            "macos_openfoam": {"available": True, "mode": "wrapper", "wrapper": "/opt/homebrew/bin/openfoam2412", "has_mpi": True},
+        },
+        reuse_mesh=False,
+        is_resuming=False,
+        n_procs=4,
+    )
+    assert btype == "macos_native"
+    assert cmd[0] == "/opt/homebrew/bin/openfoam2412"
+    sh_txt = (case_mac / "run_macos.sh").read_text(encoding="utf-8")
+    assert "snappyHexMesh" in sh_txt and "interFoam -parallel" in sh_txt
+
+    # 2. Docker / Colima OpenFOAM v2412 runner script
+    case_doc = tmp_path / "mac_docker_case"
+    case_doc.mkdir()
+    btype2, cmd2 = write_case_runner_script(
+        str(case_doc),
+        {
+            "active_backend": "docker_openfoam",
+            "docker_openfoam": {"available": True, "docker_exe": "/usr/local/bin/docker", "image": "microfluidica/openfoam:2412"},
+        },
+        reuse_mesh=True,
+        is_resuming=False,
+        n_procs=4,
+    )
+    assert btype2 == "docker_openfoam"
+    assert "docker" in cmd2[0] and "microfluidica/openfoam:2412" in cmd2
+    if sys.platform != "win32":
+        for sh_p in (case_mac / "run_macos.sh", case_doc / "run_macos.sh", ROOT / "installer" / "setup_openfoam_macos.sh"):
+            r = subprocess.run(["/bin/bash", "-n", str(sh_p)], capture_output=True, text=True, timeout=10)
+            assert r.returncode == 0, f"Bash syntax error in {sh_p}: {r.stderr}"
+
+
+def test_macos_all_ui_features_blades_dock_cancel_comparison_and_rings():
+    app = QApplication.instance() or QApplication([])
+    win = KaioScaleMainWindow(lang="it", autoload_default=True)
+    win.resize(1380, 880)
+    win.show()
+    app.processEvents()
+
+    # 1. Topological 3D blade detection finds 3 balanced blades
+    tris = win.tab_prop.viewer_3d._canvas._tris
+    ctrs = win.tab_prop.viewer_3d._canvas._centers
+    bids = _compute_blade_ids(ctrs, 3, tris=tris)
+    counts = [int(np.sum(bids == i)) for i in range(3)]
+    assert all(c > 100 for c in counts), f"Unexpected blade counts: {counts}"
+
+    # 2. Bottom dock stays aligned inside capsule when adding a 4th custom propeller
+    bar = win.tabs.bottom_bar
+    bar.sync_active_propeller("A-019", "/tmp/A-019.stp")
+    for _ in range(5):
+        app.processEvents()
+    bar_pos = bar._bar_box.mapTo(bar, bar._bar_box.rect().topLeft())
+    assert bar._pill_x >= bar_pos.x() - 1
+    assert (bar._pill_x + bar._pill_w) <= (bar_pos.x() + bar._bar_box.width() + 1)
+
+    # 3. CFD Cancel transitions running point A -> Annullato and stops spinner
+    win.tab_sim.set_point_status("A_highJ", "running")
+    win.tab_sim.mark_cancelled()
+    assert win.tab_sim._point_status["A_highJ"] == "cancelled"
+    assert win.tab_sim._point_cards["A_highJ"].lbl_status.text() == "Annullato"
+
+    # 4. Comparison tab with 4 propellers keeps Vmax card inside window bounds & shows all 4 rows
+    win._add_current_to_comparison()
+    base_item = win._comparison_items[0]
+    for nm in ("USA", "B-004-2", "A-019"):
+        c = dict(base_item)
+        c["name"] = nm
+        win._comparison_items.append(c)
+    win.tab_cmp.refresh_comparison(win._comparison_items)
+    win.tabs.setCurrentIndex(4)
+    for _ in range(5):
+        app.processEvents()
+    assert win.tab_cmp.tbl_cmp.rowCount() == 4
+    vmax_card = win.tab_cmp.pill_bars.parentWidget()
+    vmax_right = vmax_card.mapTo(win, vmax_card.rect().bottomRight()).x()
+    assert vmax_right <= win.width(), f"Vmax card clipped: {vmax_right} > {win.width()}"
+
+    # 5. ArcGauge replay animation triggers cleanly on Results & Comparison tabs
+    win.tabs.setCurrentIndex(3)
+    win.tab_res.replay_gauge_animations()
+    win.tabs.setCurrentIndex(4)
+    win.tab_cmp.replay_gauge_animations()
+    app.processEvents()
+
+    win.close()
