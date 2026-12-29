@@ -194,7 +194,9 @@ def test_frozen_per_user_install_never_writes_into_app_dir(tmp_path, monkeypatch
         assert data_root == fake_home / "Library" / "Application Support" / "KaioScale"
         assert not str(data_root).startswith(str(fake_app))
         runs_dir = cfg_mod.get_runs_dir()
-        assert runs_dir == data_root / "runs"
+        assert runs_dir == fake_home / ".kaioscale" / "runs"
+        assert " " not in str(runs_dir)
+        assert not str(runs_dir).startswith(str(fake_app))
         assert runs_dir.exists()
         return
 
