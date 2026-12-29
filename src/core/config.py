@@ -142,12 +142,19 @@ def get_cache_dir() -> Path:
 def get_runs_dir() -> Path:
     r"""
     Return dedicated user directory for OpenFOAM cases, meshes, and run logs:
-    `%LOCALAPPDATA%\KaioScale\runs` (or `<KAIOSCALE_DATA_DIR>\runs` when overridden in tests).
+      - Windows: `%LOCALAPPDATA%\KaioScale\runs`
+      - macOS:   `~/.kaioscale/runs` (space-free path required by OpenFOAM & OpenMPI —
+                 `~/Library/Application Support/...` contains a space that breaks OpenFOAM!)
+      - Tests:   `<KAIOSCALE_DATA_DIR>/runs` when overridden via env var.
     NEVER inside the installation folder or repository tree.
     """
     env_dir = os.environ.get("KAIOSCALE_DATA_DIR")
-    base = Path(env_dir) if (env_dir and _is_writable_dir(Path(env_dir))) else _local_appdata_kaioscale()
-    d = base / "runs"
+    if env_dir and _is_writable_dir(Path(env_dir)):
+        d = Path(env_dir) / "runs"
+    elif sys.platform == "darwin":
+        d = Path.home() / ".kaioscale" / "runs"
+    else:
+        d = _local_appdata_kaioscale() / "runs"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

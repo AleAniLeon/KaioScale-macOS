@@ -457,7 +457,7 @@ checkMesh > log.checkMesh 2>&1 || true
                 source_line = f'set +u; source {sh_quote(mac_info["bashrc"])}; set -u\n'
             sh_script = f"""#!/bin/bash
 set -eo pipefail
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${{PATH:-}}"
+export PATH="${{PATH:-}}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 export OMP_NUM_THREADS=1
@@ -714,9 +714,9 @@ def run_cfd_self_check(n_procs: int = 4, progress_cb=None) -> dict:
             if os.path.exists(lp):
                 try:
                     with open(lp, "r", encoding="utf-8", errors="ignore") as f:
-                        tail = f.read()[-450:].strip()
-                    if "FOAM FATAL" in tail or "error" in tail.lower() or not err_detail:
-                        err_detail = f"[{lg}] {tail}"
+                        tail = f.read()[-600:].strip()
+                    if tail:
+                        err_detail = f"{err_detail}\n[{lg}] {tail}" if err_detail else f"[{lg}] {tail}"
                         break
                 except Exception:
                     pass
@@ -724,7 +724,7 @@ def run_cfd_self_check(n_procs: int = 4, progress_cb=None) -> dict:
             "ok": False,
             "backend": btype,
             "duration_s": dt_s,
-            "error": f"Mini-CFD fallita (codice {proc.returncode}): {err_detail[-500:]}",
+            "error": f"Mini-CFD fallita (codice {proc.returncode}): {err_detail[-700:]}",
         }
 
     emit("3/3 Verifica forze postProcessing...")
