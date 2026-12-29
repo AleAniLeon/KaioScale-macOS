@@ -1134,12 +1134,45 @@ class GlassSlider(QSlider):
         self.update()
         super().leaveEvent(event)
 
+    def _value_from_x(self, x: float) -> int:
+        pad = 12.0
+        span_w = max(10.0, float(self.width()) - 2.0 * pad)
+        frac = max(0.0, min(1.0, (float(x) - pad) / span_w))
+        lo, hi = self.minimum(), self.maximum()
+        return int(round(lo + frac * (hi - lo)))
+
     def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.orientation() == Qt.Horizontal:
+            self._pressed = True
+            self.setSliderDown(True)  # Qt emits sliderPressed automatically
+            val = self._value_from_x(event.position().x())
+            if val != self.value():
+                self.setValue(val)
+            self.update()
+            event.accept()
+            return
         self._pressed = True
         self.update()
         super().mousePressEvent(event)
 
+    def mouseMoveEvent(self, event):
+        if self._pressed and (event.buttons() & Qt.LeftButton) and self.orientation() == Qt.Horizontal:
+            val = self._value_from_x(event.position().x())
+            if val != self.value():
+                self.setValue(val)
+                self.sliderMoved.emit(val)
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
     def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self._pressed and self.orientation() == Qt.Horizontal:
+            self._pressed = False
+            self.setSliderDown(False)  # Qt emits sliderReleased automatically
+            self.update()
+            event.accept()
+            return
         self._pressed = False
         self.update()
         super().mouseReleaseEvent(event)

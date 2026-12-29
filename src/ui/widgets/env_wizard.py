@@ -63,8 +63,8 @@ class EnvironmentWizardDialog(QDialog):
         lay.addWidget(hdr)
 
         sub_txt = (
-            "Consigliato su macOS (Apple Silicon / Intel): OpenFOAM v2412 Nativo via Homebrew "
-            "oppure container ufficiale Docker / Colima (nessuna configurazione manuale richiesta)."
+            "Consigliato su macOS (Apple Silicon / Intel): OpenFOAM v2412 Nativo macOS "
+            "(pacchetto ufficiale .app verificato SHA-256, senza bisogno di Homebrew) oppure Docker / Colima."
             if sys.platform == "darwin"
             else (
                 "Consigliato su Windows 10/11: OpenFOAM v2412 Nativo Windows + MS-MPI "
@@ -87,9 +87,9 @@ class EnvironmentWizardDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
         if sys.platform == "darwin":
-            self.btn_install_win = AppleButton("Installa OpenFOAM macOS (Homebrew)")
+            self.btn_install_win = AppleButton("Installa OpenFOAM v2412 macOS (Automatico)")
             self.btn_install_win.setObjectName("PrimaryBtn")
-            self.btn_install_win.clicked.connect(lambda: self._launch_macos_setup("homebrew"))
+            self.btn_install_win.clicked.connect(lambda: self._launch_macos_setup("native"))
 
             self.btn_install_wsl = AppleButton("Installa via Docker / Colima")
             self.btn_install_wsl.clicked.connect(lambda: self._launch_macos_setup("docker"))
@@ -209,11 +209,17 @@ class EnvironmentWizardDialog(QDialog):
                 if doc_ready
                 else f"<span style='color:{pal.text_muted};'>Non configurato ({doc_of.get('reason', '—')})</span>"
             )
+            c_phys = int(st.get("cpu_physical") or st.get("cpu_total") or 1)
+            c_perf = int(st.get("cpu_perf_cores") or c_phys)
+            if c_perf < c_phys:
+                cpu_str = f"Apple Silicon: {c_perf} P-core + {c_phys - c_perf} E-core → {st.get('cpu_default_mpi')} rank MPI sui P-core"
+            else:
+                cpu_str = f"{c_phys} fisici / {st.get('cpu_total')} thread → {st.get('cpu_default_mpi')} usati"
             txt = (
                 f"<b>RAM Sistema:</b> {st.get('ram_gb')} GB {'(OK)' if st.get('ram_ok') else '(consigliati ≥ 8 GB)'}  •  "
                 f"<b>Disco Libero:</b> {st.get('disk_free_gb')} GB<br>"
-                f"<b>CPU Core Fisici (MPI default):</b> {st.get('cpu_physical', st.get('cpu_total'))} fisici / {st.get('cpu_total')} thread → {st.get('cpu_default_mpi')} usati<br>"
-                f"<b>1. OpenFOAM Nativo macOS (Homebrew gerlero/openfoam):</b> {mac_badge}<br>"
+                f"<b>CPU (MPI ottimizzato):</b> {cpu_str}<br>"
+                f"<b>1. OpenFOAM v2412 Nativo macOS (OpenFOAM-v2412.app):</b> {mac_badge}<br>"
                 f"<b>2. OpenFOAM v2412 Docker / Colima:</b> {doc_badge}<br>"
                 f"<b>Backend Attivo Selezionato:</b> <span style='color:{act_col}; font-weight:700;'>{active}</span>"
             )

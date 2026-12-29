@@ -18,6 +18,7 @@ from src.core.config import (
     get_examples_dir,
     _is_writable_dir,
     detect_physical_cpu_cores,
+    detect_perf_cpu_cores,
     detect_default_mpi_cores,
 )
 from src.core.proc_launcher import (
@@ -128,13 +129,23 @@ def _get_physical_ram_gb() -> float:
 
 
 def detect_macos_openfoam() -> dict:
-    """Detect native OpenFOAM installation on macOS (Homebrew gerlero/openfoam, OpenFOAM.app, or etc/bashrc)."""
+    """Detect native OpenFOAM installation on macOS (OpenFOAM*.app, Homebrew gerlero/openfoam, or etc/bashrc)."""
     if sys.platform != "darwin":
         return {"available": False, "ready": False, "reason": "Solo macOS"}
 
-    # 1. Direct CLI wrapper (Homebrew `gerlero/openfoam/openfoam` or `/Applications/OpenFOAM*.app/Contents/Resources/etc/openfoam`)
+    # 1. Direct CLI wrapper (OpenFOAM-v2412.app in /Applications or ~/Applications, or Homebrew symlinks)
     wrapper_candidates: list[str] = []
-    for wrapper in ("openfoam", "openfoam2412", "openfoam2506", "openfoam2512"):
+    home_apps = os.path.expanduser("~/Applications")
+    for pattern in (
+        "/Applications/OpenFOAM-v2412.app/Contents/Resources/etc/openfoam",
+        os.path.join(home_apps, "OpenFOAM-v2412.app", "Contents", "Resources", "etc", "openfoam"),
+        "/Applications/OpenFOAM*.app/Contents/Resources/etc/openfoam",
+        os.path.join(home_apps, "OpenFOAM*.app", "Contents", "Resources", "etc", "openfoam"),
+    ):
+        for app_wrapper in sorted(glob.glob(pattern), reverse=True):
+            if os.path.isfile(app_wrapper) and os.access(app_wrapper, os.X_OK) and app_wrapper not in wrapper_candidates:
+                wrapper_candidates.append(app_wrapper)
+    for wrapper in ("openfoam2412", "openfoam", "openfoam2506", "openfoam2512", "openfoam2612"):
         wpath = shutil.which(wrapper)
         if wpath and wpath not in wrapper_candidates:
             wrapper_candidates.append(wpath)
@@ -142,17 +153,14 @@ def detect_macos_openfoam() -> dict:
             cand = os.path.join(prefix, wrapper)
             if os.path.isfile(cand) and os.access(cand, os.X_OK) and cand not in wrapper_candidates:
                 wrapper_candidates.append(cand)
-    for app_wrapper in sorted(glob.glob("/Applications/OpenFOAM*.app/Contents/Resources/etc/openfoam"), reverse=True):
-        if os.path.isfile(app_wrapper) and os.access(app_wrapper, os.X_OK) and app_wrapper not in wrapper_candidates:
-            wrapper_candidates.append(app_wrapper)
 
     for wpath in wrapper_candidates:
-        # `gerlero/openfoam-app` syntax is `openfoam bash -c "..."` (fallback to `-c` for legacy wrappers)
+        # `gerlero/openfoam-app` syntax is `openfoam bash -c "..."` (first run mounts APFS sparse volume -> 35s timeout)
         for style, probe_argv in (
             ("bash_arg", [wpath, "bash", "-c", "command -v interFoam && command -v mpirun"]),
             ("dash_c", [wpath, "-c", "command -v interFoam && command -v mpirun"]),
         ):
-            p = run_external(probe_argv, timeout_s=12.0)
+            p = run_external(probe_argv, timeout_s=35.0)
             if p.returncode == 0 and "interFoam" in p.stdout:
                 return {
                     "available": True,
@@ -168,6 +176,7 @@ def detect_macos_openfoam() -> dict:
     if os.environ.get("KAIOSCALE_OF_ROOT"):
         rc_candidates.append(os.path.join(os.environ["KAIOSCALE_OF_ROOT"], "etc", "bashrc"))
     rc_candidates.extend(sorted(glob.glob("/Applications/OpenFOAM*.app/Contents/Resources/etc/bashrc"), reverse=True))
+    rc_candidates.extend(sorted(glob.glob(os.path.join(home_apps, "OpenFOAM*.app", "Contents", "Resources", "etc", "bashrc")), reverse=True))
     rc_candidates.extend(sorted(glob.glob("/Volumes/OpenFOAM*/etc/bashrc"), reverse=True))
     rc_candidates.extend([
         "/Volumes/OpenFOAM-v2412/etc/bashrc",
@@ -180,7 +189,7 @@ def detect_macos_openfoam() -> dict:
     for rc in rc_candidates:
         if os.path.isfile(rc):
             probe = f"source {sh_quote(rc)} >/dev/null 2>&1; command -v interFoam && command -v mpirun"
-            p = run_external(["/bin/bash", "-lc", probe], timeout_s=12.0)
+            p = run_external(["/bin/bash", "-lc", probe], timeout_s=20.0)
             if p.returncode == 0 and "interFoam" in p.stdout:
                 return {
                     "available": True,
@@ -268,6 +277,7 @@ def get_system_requirements_status() -> dict:
 
     cpu_tot = os.cpu_count() or 2
     cpu_phys = detect_physical_cpu_cores()
+    cpu_perf = detect_perf_cpu_cores()
     cpu_def = detect_default_mpi_cores()
     return {
         "ram_gb": ram_gb,
@@ -286,6 +296,7 @@ def get_system_requirements_status() -> dict:
         "active_backend": backend,
         "cpu_threads": cpu_tot,
         "cpu_physical": cpu_phys,
+        "cpu_perf_cores": cpu_perf,
         "cpu_total": cpu_tot,
         "cpu_default_mpi": cpu_def,
     }
@@ -427,7 +438,11 @@ checkMesh > log.checkMesh 2>&1 || true
         if np_int > 1:
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam MPI ($NPROCS cores) ==="\n'
-                'mpirun --allow-run-as-root --oversubscribe -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
+                'MPI_EXTRA=""\n'
+                'MPI_HELP="$(mpirun --help 2>&1 || true)"\n'
+                'if echo "$MPI_HELP" | grep -q -- "--allow-run-as-root"; then MPI_EXTRA="$MPI_EXTRA --allow-run-as-root"; fi\n'
+                'if echo "$MPI_HELP" | grep -q -- "--oversubscribe"; then MPI_EXTRA="$MPI_EXTRA --oversubscribe"; fi\n'
+                'mpirun $MPI_EXTRA -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
             )
         else:
             solve_section = (
@@ -445,6 +460,9 @@ set -eo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${{PATH:-}}"
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export VECLIB_MAXIMUM_THREADS=1
 {source_line}cd {sh_quote(case_dir)}
 NPROCS="${{1:-{np_int}}}"
 {prep_section}

@@ -9,7 +9,7 @@ Liquid Glass Settings Dialog:
 from __future__ import annotations
 
 import sys
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import Qt, QRectF, QTimer, Signal
 from PySide6.QtGui import QPainter, QPen, QBrush, QLinearGradient, QFont
 from PySide6.QtWidgets import (
     QDialog,
@@ -209,10 +209,17 @@ class SettingsDialog(QDialog):
         self.sld_tint = self._make_slider_row(gl, "Tinta vetro", 0, 100, tm.glass_tint, "%")
         self.sld_fx = self._make_slider_row(gl, "Intensità effetti & riflessi", 0, 100, tm.fx_intensity, "%")
 
-        self.sld_trans.valueChanged.connect(lambda v: tm.set_transparency(v, persist=True))
-        self.sld_desktop_blur.valueChanged.connect(lambda v: tm.set_desktop_blur(v, persist=True))
-        self.sld_tint.valueChanged.connect(lambda v: tm.set_glass_tint(v, persist=True))
-        self.sld_fx.valueChanged.connect(lambda v: tm.set_fx_intensity(v, persist=True))
+        self._persist_timer = QTimer(self)
+        self._persist_timer.setSingleShot(True)
+        self._persist_timer.setInterval(250)
+        self._persist_timer.timeout.connect(lambda: get_theme_manager()._save_prefs())
+
+        self.sld_trans.valueChanged.connect(lambda v: self._on_glass_slider("trans", v))
+        self.sld_desktop_blur.valueChanged.connect(lambda v: self._on_glass_slider("blur", v))
+        self.sld_tint.valueChanged.connect(lambda v: self._on_glass_slider("tint", v))
+        self.sld_fx.valueChanged.connect(lambda v: self._on_glass_slider("fx", v))
+        for sld in (self.sld_trans, self.sld_desktop_blur, self.sld_tint, self.sld_fx):
+            sld.sliderReleased.connect(self._flush_prefs)
 
         self.lbl_os_notice = QLabel("")
         self.lbl_os_notice.setObjectName("MutedText")
@@ -270,11 +277,29 @@ class SettingsDialog(QDialog):
             except Exception:
                 pass
 
+    def _on_glass_slider(self, kind: str, v: int):
+        tm = get_theme_manager()
+        if kind == "trans":
+            tm.set_transparency(v, persist=False)
+        elif kind == "blur":
+            tm.set_desktop_blur(v, persist=False)
+        elif kind == "tint":
+            tm.set_glass_tint(v, persist=False)
+        elif kind == "fx":
+            tm.set_fx_intensity(v, persist=False)
+        self._persist_timer.start()
+
+    def _flush_prefs(self):
+        self._persist_timer.stop()
+        get_theme_manager()._save_prefs()
+
     def done(self, result):
+        self._flush_prefs()
         self._disconnect_theme_signals()
         super().done(result)
 
     def closeEvent(self, event):
+        self._flush_prefs()
         self._disconnect_theme_signals()
         super().closeEvent(event)
 

@@ -418,9 +418,23 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
         super().showEvent(event)
         self._ensure_win32_frame_styles()
         apply_window_backdrop(self, is_dark=get_theme_manager().palette.is_dark, transient=False)
-        if not _is_headless() and not self._desktop_lum_timer.isActive():
+        if os.name == "nt" and not _is_headless() and not self._desktop_lum_timer.isActive():
             self._desktop_lum_timer.start()
             QTimer.singleShot(150, self._poll_desktop_luminance)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if sys.platform == "darwin" and not _is_headless() and hasattr(self, "_glass_sync_timer"):
+            self._glass_sync_timer.start()
+
+    def changeEvent(self, event):
+        from PySide6.QtCore import QEvent
+
+        super().changeEvent(event)
+        if event.type() in (QEvent.ActivationChange, QEvent.WindowStateChange):
+            bd = getattr(self, "backdrop", None)
+            if bd is not None and hasattr(bd, "set_window_active"):
+                bd.set_window_active(self.isActiveWindow() and not self.isMinimized())
 
     def _on_glass_settings_changed(self):
         if _is_headless():

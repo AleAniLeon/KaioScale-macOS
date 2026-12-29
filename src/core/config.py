@@ -207,6 +207,42 @@ def get_updates_dir() -> Path:
     return d
 
 
+def _sysctl_int_darwin(name: bytes) -> int | None:
+    if sys.platform != "darwin":
+        return None
+    try:
+        libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        libc.sysctlbyname.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+        ]
+        libc.sysctlbyname.restype = ctypes.c_int
+        val = ctypes.c_int(0)
+        sz = ctypes.c_size_t(ctypes.sizeof(val))
+        if libc.sysctlbyname(name, ctypes.byref(val), ctypes.byref(sz), None, 0) == 0 and val.value >= 1:
+            return int(val.value)
+    except Exception:
+        pass
+    return None
+
+
+def detect_perf_cpu_cores() -> int:
+    """
+    Detect high-performance CPU cores (Apple Silicon P-cores via `hw.perflevel0.physicalcpu`).
+    On non-hybrid CPUs or non-macOS systems, falls back to `detect_physical_cpu_cores()`.
+    Running OpenFOAM MPI exclusively on Apple Silicon P-cores avoids MPI_Allreduce barrier
+    stalls caused by slower E-cores while keeping E-cores free for macOS & UI responsiveness.
+    """
+    if sys.platform == "darwin":
+        p_cores = _sysctl_int_darwin(b"hw.perflevel0.physicalcpu")
+        if p_cores is not None and p_cores >= 1:
+            return p_cores
+    return detect_physical_cpu_cores()
+
+
 def detect_physical_cpu_cores() -> int:
     """
     Detect true physical CPU cores (excluding SMT/HyperThreading logical siblings).
@@ -243,22 +279,9 @@ def detect_physical_cpu_cores() -> int:
         except Exception:
             pass
     elif sys.platform == "darwin":
-        try:
-            libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-            libc.sysctlbyname.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_void_p,
-                ctypes.POINTER(ctypes.c_size_t),
-                ctypes.c_void_p,
-                ctypes.c_size_t,
-            ]
-            libc.sysctlbyname.restype = ctypes.c_int
-            val = ctypes.c_int(0)
-            sz = ctypes.c_size_t(ctypes.sizeof(val))
-            if libc.sysctlbyname(b"hw.physicalcpu", ctypes.byref(val), ctypes.byref(sz), None, 0) == 0 and val.value >= 1:
-                return int(val.value)
-        except Exception:
-            pass
+        val = _sysctl_int_darwin(b"hw.physicalcpu")
+        if val is not None:
+            return val
     else:
         try:
             seen = set()
@@ -277,13 +300,17 @@ def detect_physical_cpu_cores() -> int:
 def detect_default_mpi_cores() -> int:
     """
     Return optimal MPI rank count for ~120k–420k cell OpenFOAM meshes:
-      - 1 rank per physical core when SMT siblings exist (leaves SMT headroom for UI/OS
-        while avoiding FPU/cache thrashing and MPI_Allreduce contention)
-      - N_phys - 1 when no SMT exists (e.g. Apple Silicon) so 1 core stays free for OS/UI
-      - Soft cap at 12 ranks so ~205k cell meshes keep >= ~17k cells/rank
+      - Apple Silicon hybrid (P-cores + E-cores): use all P-cores (capped at 12) so MPI ranks
+        run homogeneously at peak clock speed while E-cores keep macOS/UI cool and responsive.
+      - SMT/HT x86 CPUs: 1 rank per physical core (avoids FPU/L2 thrashing & barrier contention).
+      - Homogeneous non-SMT CPUs: N_phys - 1 so 1 core stays free for OS/UI.
     """
     logical = max(1, os.cpu_count() or 2)
     phys = detect_physical_cpu_cores()
+    if sys.platform == "darwin":
+        perf = detect_perf_cpu_cores()
+        if 1 <= perf < phys:
+            return max(1, min(perf, 12))
     if logical > phys:
         return max(1, min(phys, 12))
     return max(1, min(phys - 1, 12))

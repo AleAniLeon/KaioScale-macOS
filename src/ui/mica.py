@@ -166,8 +166,10 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
             return False
 
         is_translucent = bool(widget.testAttribute(Qt.WA_TranslucentBackground))
-        want_blur = is_translucent and (not forced_opaque) and (d_blur > 0) and (eff_trans < 100)
-        state_key = ("macos", bool(is_dark), bool(is_translucent), bool(want_blur), int(d_blur), int(eff_trans))
+        want_blur = is_translucent and (not forced_opaque) and (d_blur > 0)
+        w_px = max(1, int(widget.width()))
+        h_px = max(1, int(widget.height()))
+        state_key = ("macos", bool(is_dark), bool(is_translucent), bool(want_blur), int(d_blur), w_px, h_px, bool(transient))
         if _DWM_LAST_STATE.get(ns_win) == state_key:
             return True
 
@@ -202,9 +204,7 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
             content_view = _msg(ns_win, b"contentView")
             ve_ptr = _MACOS_VE_VIEWS.get(ns_win)
             if want_blur and content_view:
-                w_px = max(1.0, float(widget.width()))
-                h_px = max(1.0, float(widget.height()))
-                frame_rect = _NSRect(_NSPoint(0.0, 0.0), _NSSize(w_px, h_px))
+                frame_rect = _NSRect(_NSPoint(0.0, 0.0), _NSSize(float(w_px), float(h_px)))
                 if not ve_ptr:
                     ve_cls = objc.objc_getClass(b"NSVisualEffectView")
                     ve_alloc = _msg(ve_cls, b"alloc")
@@ -233,11 +233,12 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
                 else:
                     _msg(ve_ptr, b"setFrame:", None, (_NSRect,), frame_rect)
                 if ve_ptr:
-                    # Material: HUDWindow (13) / Popover (6) / UnderWindowBackground (21)
-                    mat = 13 if (transient or d_blur >= 60) else 21
+                    # Single consistent material (Popover=6 for transient, UnderWindowBackground=21 for main window)
+                    # prevents jarring brightness/tint jumps while dragging the Desktop Blur slider.
+                    mat = 6 if transient else 21
                     _msg(ve_ptr, b"setMaterial:", None, (ctypes.c_long,), mat)
                     _msg(ve_ptr, b"setHidden:", None, (ctypes.c_bool,), False)
-                    alpha_v = max(0.05, min(1.0, (d_blur / 100.0) * (1.0 - 0.65 * (eff_trans / 100.0))))
+                    alpha_v = max(0.0, min(1.0, d_blur / 100.0))
                     _msg(ve_ptr, b"setAlphaValue:", None, (ctypes.c_double,), float(alpha_v))
             elif ve_ptr:
                 _msg(ve_ptr, b"setHidden:", None, (ctypes.c_bool,), True)

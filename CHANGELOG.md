@@ -2,6 +2,15 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [1.0.4] — Fix Setup OpenFOAM macOS, Slider Estetici & Ottimizzazione Apple Silicon
+
+### Corretto
+- **Fix definitivo installazione e rilevamento OpenFOAM v2412 su macOS:** `setup_openfoam_macos.sh` ora scarica e installa direttamente il bundle ufficiale nativo `OpenFOAM-v2412.app` (Apple Silicon `arm64` e Intel `x86_64`) con verifica crittografica SHA-256, estrazione `ditto`, rimozione quarantena Gatekeeper, montaggio automatico del volume APFS case-sensitive e verifica `interFoam`/`mpirun` senza alcuna dipendenza da Homebrew o versioni macOS specifiche. Esteso il rilevamento anche a `~/Applications/OpenFOAM*.app` con timeout dedicato al primo montaggio APFS e rilevamento dinamico dei flag `mpirun`.
+- **Fix slider estetici Liquid Glass (`Trasparenza`, `Sfocatura desktop`, `Tinta`, `Intensità effetti`):** implementato il mapping diretto 1:1 del puntatore su `GlassSlider` (eliminando gli scatti/offset del `QStyle` nativo macOS), rimossi i salti bruschi di materiale e la sparizione improvvisa della sfocatura a 100% trasparenza in `NSVisualEffectView`, aggiunto debouncing dei salvataggi su disco durante il trascinamento e clamping del popover dentro i bordi dello schermo MacBook.
+
+### Migliorato
+- **Ottimizzazione nativa Apple Silicon (M1 / M2 / M3 / M4):** rilevamento dei Performance Core dedicati (`hw.perflevel0.physicalcpu`) per eseguire i rank MPI OpenFOAM esclusivamente sui P-core (lasciando gli E-core liberi per macOS/UI ed evitando rallentamenti di barriera `MPI_Allreduce`), blocco dei thread OpenMP/Accelerate annidati (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `VECLIB_MAXIMUM_THREADS=1`), lettura istantanea delle preferenze macOS tramite `plistlib` (zero subprocess `defaults read` sul thread UI), rimozione del timer GDI Win32 su macOS e pausa automatica delle animazioni ambientali quando la finestra è in background o ridotta a icona per ridurre i consumi a batteria.
+
 ## [1.0.3] — Fix Crash OpenFOAM sul Punto E (Partenza con Lift -4.5 cm)
 
 ### Corretto

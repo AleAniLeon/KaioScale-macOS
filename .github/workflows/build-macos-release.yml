@@ -48,6 +48,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest tests/ -v
 
+      - name: Verify real macOS OpenFOAM v2412 installation & MPI mini-CFD (--self-check)
+        run: |
+          bash installer/setup_openfoam_macos.sh --mode native
+          python -m src.main --self-check
+
       - name: Build native KaioScale.app & run compiled --smoke-test
         run: python build/build_macos.py --dist-dir dist_macos
 

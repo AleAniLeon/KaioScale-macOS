@@ -9,8 +9,10 @@ Floating translucent popover panel directly under the top-bar glass button with 
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QPoint, QRectF
-from PySide6.QtGui import QPainter, QFont
+import sys
+
+from PySide6.QtCore import Qt, QPoint, QRectF, QTimer
+from PySide6.QtGui import QPainter, QFont, QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
     QVBoxLayout,
@@ -56,10 +58,17 @@ class GlassQuickPopover(QFrame):
         self.sld_tint, self.lbl_tint = self._add_slider(lay, "Tinta", tm.glass_tint)
         self.sld_fx, self.lbl_fx = self._add_slider(lay, "Intensità effetti", tm.fx_intensity)
 
+        self._persist_timer = QTimer(self)
+        self._persist_timer.setSingleShot(True)
+        self._persist_timer.setInterval(250)
+        self._persist_timer.timeout.connect(lambda: get_theme_manager()._save_prefs())
+
         self.sld_trans.valueChanged.connect(lambda v: self._on_slider("trans", v))
         self.sld_desktop_blur.valueChanged.connect(lambda v: self._on_slider("blur", v))
         self.sld_tint.valueChanged.connect(lambda v: self._on_slider("tint", v))
         self.sld_fx.valueChanged.connect(lambda v: self._on_slider("fx", v))
+        for sld in (self.sld_trans, self.sld_desktop_blur, self.sld_tint, self.sld_fx):
+            sld.sliderReleased.connect(self._flush_prefs)
 
         q_row = QHBoxLayout()
         ql = QLabel("Qualità")
@@ -106,16 +115,21 @@ class GlassQuickPopover(QFrame):
         tm = get_theme_manager()
         if kind == "trans":
             self.lbl_trans.setText(f"{v}%")
-            tm.set_transparency(v, persist=True)
+            tm.set_transparency(v, persist=False)
         elif kind == "blur":
             self.lbl_desktop_blur.setText(f"{v}%")
-            tm.set_desktop_blur(v, persist=True)
+            tm.set_desktop_blur(v, persist=False)
         elif kind == "tint":
             self.lbl_tint.setText(f"{v}%")
-            tm.set_glass_tint(v, persist=True)
+            tm.set_glass_tint(v, persist=False)
         elif kind == "fx":
             self.lbl_fx.setText(f"{v}%")
-            tm.set_fx_intensity(v, persist=True)
+            tm.set_fx_intensity(v, persist=False)
+        self._persist_timer.start()
+
+    def _flush_prefs(self):
+        self._persist_timer.stop()
+        get_theme_manager()._save_prefs()
 
     def _on_reset(self):
         get_theme_manager().reset_glass_defaults()
@@ -135,7 +149,10 @@ class GlassQuickPopover(QFrame):
                 sld.setValue(val)
                 sld.blockSignals(False)
         if tm.is_forced_opaque:
-            self.lbl_hint.setText("Vetro opaco attivo: Effetti di trasparenza disattivati o Alto Contrasto attivo in Windows.")
+            if sys.platform == "darwin":
+                self.lbl_hint.setText("Vetro opaco attivo: Riduci trasparenza o Aumenta contrasto attivo in macOS.")
+            else:
+                self.lbl_hint.setText("Vetro opaco attivo: Effetti di trasparenza disattivati o Alto Contrasto attivo in Windows.")
         else:
             self.lbl_hint.setText("A 100% mostra il desktop reale dietro l'app con contrasto adattivo.")
         qi = self.cmb_qual.findData(tm.quality)
@@ -149,6 +166,12 @@ class GlassQuickPopover(QFrame):
         self.sync_from_manager()
         self.adjustSize()
         pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() - self.width(), anchor_widget.height() + 8))
+        scr = QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()
+        if scr is not None:
+            avail = scr.availableGeometry()
+            x = max(avail.left() + 8, min(pos.x(), avail.right() - self.width() - 8))
+            y = max(avail.top() + 8, min(pos.y(), avail.bottom() - self.height() - 8))
+            pos = QPoint(x, y)
         self.move(pos)
         self.show()
         self.raise_()

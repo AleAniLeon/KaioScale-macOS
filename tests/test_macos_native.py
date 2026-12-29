@@ -48,6 +48,10 @@ def test_macos_version_and_cfd_runner_scripts(tmp_path):
     sh_txt = (case_mac / "run_macos.sh").read_text(encoding="utf-8")
     assert "snappyHexMesh" in sh_txt and "interFoam -parallel" in sh_txt
     assert "/opt/homebrew/bin" in sh_txt
+    assert "OMP_NUM_THREADS=1" in sh_txt
+    assert "OPENBLAS_NUM_THREADS=1" in sh_txt
+    assert "VECLIB_MAXIMUM_THREADS=1" in sh_txt
+    assert "mpirun --help" in sh_txt
 
     # 2. Docker / Colima OpenFOAM v2412 runner script
     case_doc = tmp_path / "mac_docker_case"
@@ -126,14 +130,17 @@ def test_macos_all_ui_features_blades_dock_cancel_comparison_and_rings():
 
 
 def test_macos_homebrew_script_ssl_certifi_and_ota_relaunch(tmp_path):
-    """Verify Homebrew setup script fixes (--no-quarantine removed, explicit tap), TLS CA context, and OTA relaunch."""
+    """Verify native macOS OpenFOAM v2412 installer (SHA-256 verified, zero Homebrew dependency), TLS CA context, and OTA relaunch."""
     import ssl
     from src.core.updater import _build_ssl_context, build_macos_apply_update_script
 
     setup_sh = (ROOT / "installer" / "setup_openfoam_macos.sh").read_text(encoding="utf-8")
     assert "--no-quarantine" not in setup_sh, "Deprecated --no-quarantine breaks Homebrew 5.x!"
-    assert "brew tap gerlero/openfoam" in setup_sh
-    assert "gerlero/openfoam/openfoam" in setup_sh
+    assert "openfoam2412-app-arm64.zip" in setup_sh
+    assert "openfoam2412-app-x86_64.zip" in setup_sh
+    assert "shasum -a 256" in setup_sh
+    assert "ditto -xk" in setup_sh
+    assert "NONINTERACTIVE=1" in setup_sh
     assert "bash -c" in setup_sh
 
     ctx = _build_ssl_context()
@@ -141,7 +148,7 @@ def test_macos_homebrew_script_ssl_certifi_and_ota_relaunch(tmp_path):
     stats = ctx.cert_store_stats()
     assert stats.get("x509_ca", 0) > 0, f"TLS SSLContext loaded 0 root CA certificates: {stats}"
 
-    dummy_pkg = tmp_path / "KaioScale_macOS_Patch_v1.0.2.zip"
+    dummy_pkg = tmp_path / "KaioScale_macOS_Patch_v1.0.4.zip"
     dummy_pkg.write_bytes(b"PK")
     sh_p = build_macos_apply_update_script(
         "macos_zip",
@@ -159,3 +166,64 @@ def test_macos_homebrew_script_ssl_certifi_and_ota_relaunch(tmp_path):
     if sys.platform != "win32":
         r = subprocess.run(["/bin/bash", "-n", str(sh_p)], capture_output=True, text=True, timeout=10)
         assert r.returncode == 0, f"Syntax error in apply_ota_update.sh: {r.stderr}"
+
+
+def test_glass_slider_exact_mouse_mapping_and_apple_silicon_pcores(monkeypatch):
+    """Verify GlassSlider maps mouse clicks/drags 1:1 (no macOS QStyle pageStep jumps) and Apple Silicon P-core MPI scaling."""
+    from PySide6.QtCore import Qt, QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    from src.ui.components.controls import GlassSlider
+    from src.ui.widgets.glass_popover import GlassQuickPopover
+    from src.ui.glass_engine import GlassBackdropWidget
+    from src.core import config as cfg_mod
+
+    app = QApplication.instance() or QApplication([])
+    sld = GlassSlider(Qt.Horizontal, unit="%")
+    sld.setRange(0, 100)
+    sld.resize(224, 34)  # pad=12 -> span_w=200 px -> 2 px per 1%
+    sld.show()
+    app.processEvents()
+
+    moved_vals: list[int] = []
+    released_cnt = [0]
+    sld.sliderMoved.connect(moved_vals.append)
+    sld.sliderReleased.connect(lambda: released_cnt.__setitem__(0, released_cnt[0] + 1))
+
+    # Click at 25% (x = 12 + 50 = 62) -> exact 25 (no pageStep=10 jump!)
+    ev_press = QMouseEvent(QEvent.MouseButtonPress, QPointF(62.0, 17.0), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+    sld.mousePressEvent(ev_press)
+    assert sld.value() == 25
+
+    # Drag smoothly to 75% (x = 12 + 150 = 162) -> exact 75
+    ev_move = QMouseEvent(QEvent.MouseMove, QPointF(162.0, 17.0), Qt.NoButton, Qt.LeftButton, Qt.NoModifier)
+    sld.mouseMoveEvent(ev_move)
+    assert sld.value() == 75
+    assert 75 in moved_vals
+
+    # Drag to 100% (x = 212) -> exact 100
+    ev_end = QMouseEvent(QEvent.MouseMove, QPointF(212.0, 17.0), Qt.NoButton, Qt.LeftButton, Qt.NoModifier)
+    sld.mouseMoveEvent(ev_end)
+    assert sld.value() == 100
+
+    # Release emits sliderReleased
+    ev_rel = QMouseEvent(QEvent.MouseButtonRelease, QPointF(212.0, 17.0), Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
+    sld.mouseReleaseEvent(ev_rel)
+    assert released_cnt[0] == 1
+    sld.close()
+
+    # GlassQuickPopover syncs without crashing and pauses backdrop when inactive
+    pop = GlassQuickPopover()
+    pop.sync_from_manager()
+    pop.close()
+
+    bd = GlassBackdropWidget()
+    bd.set_window_active(False)
+    assert not bd._drift_timer.isActive()
+    bd.close()
+
+    # Apple Silicon P-core hybrid scaling: e.g. M3 Pro (6 P-cores + 6 E-cores = 12 phys) -> 6 MPI ranks on P-cores!
+    monkeypatch.setattr(cfg_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(cfg_mod.os, "cpu_count", lambda: 12)
+    monkeypatch.setattr(cfg_mod, "detect_physical_cpu_cores", lambda: 12)
+    monkeypatch.setattr(cfg_mod, "detect_perf_cpu_cores", lambda: 6)
+    assert cfg_mod.detect_default_mpi_cores() == 6

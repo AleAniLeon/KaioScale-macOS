@@ -142,6 +142,7 @@ class GlassBackdropWidget(QWidget):
         self._drift_timer = QTimer(self)
         self._drift_timer.setInterval(95)
         self._drift_timer.timeout.connect(self._on_drift_tick)
+        self._window_active = True
 
         tm = get_theme_manager()
         tm.theme_changed.connect(self._invalidate_cache)
@@ -149,8 +150,13 @@ class GlassBackdropWidget(QWidget):
         tm.motion_changed.connect(self._sync_drift_timer)
         self._sync_drift_timer(tm.reduce_motion)
 
+    def set_window_active(self, active: bool):
+        """Pause ambient aura timer when window is unfocused/minimized to save MacBook battery."""
+        self._window_active = bool(active)
+        self._sync_drift_timer(get_theme_manager().reduce_motion)
+
     def _sync_drift_timer(self, reduce_motion: bool):
-        if reduce_motion or get_theme_manager().duration(100) <= 0:
+        if (not self._window_active) or reduce_motion or get_theme_manager().duration(100) <= 0:
             self._drift_timer.stop()
         elif not self._drift_timer.isActive():
             self._drift_timer.start()
