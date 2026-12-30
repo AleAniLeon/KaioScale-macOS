@@ -35,6 +35,81 @@ _STD_HANDLE_IDS = (
 _INVALID_HANDLE_PTRS = {0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF}
 _DEVNULL_FILES: list = []
 
+# Environment variables injected by frozen bundles (PyInstaller/Nuitka/Qt) that must NEVER
+# leak into external native toolchains such as OpenFOAM v2412 / OpenMPI on macOS or Linux.
+_SANITIZE_EXTERNAL_ENV_KEYS = (
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+    "DYLD_FRAMEWORK_PATH",
+    "DYLD_FALLBACK_FRAMEWORK_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "LD_LIBRARY_PATH",
+    "LD_PRELOAD",
+    "PYTHONHOME",
+    "PYTHONPATH",
+    "_MEIPASS2",
+    "QT_PLUGIN_PATH",
+    "QT_QPA_PLATFORM_PLUGIN_PATH",
+    "QML2_IMPORT_PATH",
+)
+
+_POSIX_SIGNAL_NAMES: dict[int, tuple[str, str]] = {
+    4: ("SIGILL", "Istruzione non valida / trap FPCR Apple Silicon (SIGILL)"),
+    6: ("SIGABRT", "Terminazione anomala processo / abort MPI o libreria (SIGABRT)"),
+    8: ("SIGFPE", "Eccezione aritmetica in virgola mobile (SIGFPE)"),
+    9: ("SIGKILL", "Processo terminato dal sistema / possibile esaurimento RAM (SIGKILL)"),
+    11: ("SIGSEGV", "Violazione accesso memoria / stack insufficiente (SIGSEGV)"),
+    13: ("SIGPIPE", "Pipe interrotta (SIGPIPE)"),
+    15: ("SIGTERM", "Terminazione richiesta al processo (SIGTERM)"),
+}
+
+
+def sanitize_external_env(
+    extra_env: dict[str, str] | None = None,
+    *,
+    clean_env: bool = False,
+) -> dict[str, str]:
+    """
+    Build child-process environment dict.
+    When `clean_env=True` (used for OpenFOAM / OpenMPI / system solvers), strips frozen
+    PyInstaller/Qt linker & Python vars that can conflict with OpenFOAM's own bundled dylibs.
+    """
+    run_env = dict(os.environ)
+    run_env["WSL_UTF8"] = "1"
+    if clean_env:
+        for k in _SANITIZE_EXTERNAL_ENV_KEYS:
+            run_env.pop(k, None)
+    if extra_env:
+        run_env.update(extra_env)
+    return run_env
+
+
+def describe_exit_code(rc: int) -> tuple[str, str | None, bool]:
+    """
+    Decode a process exit code into `(italian_summary, posix_signal_name_or_none, is_signal)`.
+    Handles bash signal encoding `128 + signo` (e.g. 132 -> SIGILL) and Python negative `-signo`.
+    """
+    code = int(rc)
+    if code == 0:
+        return "Completato con successo (0)", None, False
+    if code == -9:
+        return "Timeout / processo bloccato terminato dal watchdog (-9)", "TIMEOUT", True
+    signo: int | None = None
+    if 128 < code <= 192:
+        signo = code - 128
+    elif code < 0:
+        signo = -code
+    if signo is not None and signo in _POSIX_SIGNAL_NAMES:
+        sname, desc = _POSIX_SIGNAL_NAMES[signo]
+        return f"Codice {code} — {desc}", sname, True
+    if signo is not None:
+        return f"Codice {code} — Terminato da segnale POSIX {signo}", f"SIG{signo}", True
+    if code == 127:
+        return "Codice 127 — Comando o eseguibile OpenFOAM non trovato", None, False
+    if code == 126:
+        return "Codice 126 — Permessi di esecuzione insufficienti", None, False
+    return f"Codice di errore {code}", None, False
+
 
 def _is_valid_win32_handle(handle_val: int | None) -> bool:
     if handle_val is None or handle_val in _INVALID_HANDLE_PTRS:
@@ -287,30 +362,31 @@ def run_external(
     timeout_s: float = 30.0,
     cwd: str | Path | None = None,
     env: dict[str, str] | None = None,
+    clean_env: bool = False,
 ) -> ProcResult:
     """
     Execute a short/medium external command synchronously with zero handle inheritance,
     explicit `stdin=DEVNULL`, hidden window, timeout protection, and UTF-8/UTF-16 decoding.
     """
     ensure_valid_stdio()
-    run_env = dict(os.environ)
-    run_env["WSL_UTF8"] = "1"
-    if env:
-        run_env.update(env)
+    run_env = sanitize_external_env(env, clean_env=clean_env)
 
     proc: subprocess.Popen | None = None
     try:
-        proc = subprocess.Popen(
-            [str(x) for x in cmd],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            close_fds=True,
-            cwd=str(cwd) if cwd is not None else None,
-            env=run_env,
-            startupinfo=_build_startupinfo(hide_window=True),
-            creationflags=_creation_flags(),
-        )
+        popen_kwargs: dict = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.STDOUT,
+            "close_fds": True,
+            "cwd": str(cwd) if cwd is not None else None,
+            "env": run_env,
+        }
+        if os.name == "nt":
+            popen_kwargs["startupinfo"] = _build_startupinfo(hide_window=True)
+            popen_kwargs["creationflags"] = _creation_flags()
+        else:
+            popen_kwargs["start_new_session"] = True
+        proc = subprocess.Popen([str(x) for x in cmd], **popen_kwargs)
         raw_out, _ = proc.communicate(timeout=timeout_s)
         return ProcResult(
             returncode=int(proc.returncode or 0),
@@ -347,6 +423,7 @@ class ManagedProcess:
         *,
         cwd: str | Path | None = None,
         env: dict[str, str] | None = None,
+        clean_env: bool = False,
         log_file: str | Path | None = None,
         on_line: Callable[[str], None] | None = None,
         new_console: bool = False,
@@ -358,6 +435,7 @@ class ManagedProcess:
         self.cmd = [str(x) for x in cmd]
         self.cwd = str(cwd) if cwd is not None else None
         self.env = env
+        self.clean_env = bool(clean_env)
         self.log_file = Path(log_file) if log_file is not None else None
         self.on_line = on_line
         self.new_console = new_console
@@ -382,10 +460,7 @@ class ManagedProcess:
 
     def start(self) -> None:
         ensure_valid_stdio()
-        run_env = dict(os.environ)
-        run_env["WSL_UTF8"] = "1"
-        if self.env:
-            run_env.update(self.env)
+        run_env = sanitize_external_env(self.env, clean_env=self.clean_env)
 
         if self.log_file is not None:
             self.log_file.parent.mkdir(parents=True, exist_ok=True)

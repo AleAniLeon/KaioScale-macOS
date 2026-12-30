@@ -398,13 +398,17 @@ def write_case_runner_script(
     reuse_mesh: bool = False,
     is_resuming: bool = False,
     n_procs: int = 4,
+    mpi_transport: str = "default",
 ) -> tuple[str, list[str]]:
     """
     Create OS-specific mesh+solve runner inside case_dir and return (backend_type, popen_cmd).
     Handles fresh meshing, mesh reuse across points, clean pause/resume (latestTime without wiping
-    processor* folders), single-core execution (n_procs==1), and OpenMPI root execution inside WSL2.
+    processor* folders), single-core execution (n_procs==1), OpenMPI root execution inside WSL2,
+    and macOS Apple Silicon SIGILL (132) prevention (`FOAM_SIGFPE=false`, sanitized DYLD/Python env,
+    short isolated per-run `TMPDIR`, PMIx/PRRTE/hwloc hardening, and stage-attributed exit logging).
     """
     np_int = max(1, int(n_procs))
+    use_tcp_safe = str(mpi_transport or "default").lower() == "tcp_safe"
 
     if backend_info["active_backend"] in ("macos_native", "docker_openfoam"):
         btype = backend_info["active_backend"]
@@ -412,43 +416,59 @@ def write_case_runner_script(
             prep_section = 'echo "=== [RESUME] Ripresa simulazione da latestTime ==="\n'
         else:
             mesh_section = "" if reuse_mesh else """
-echo "=== [STAGE 1/6] blockMesh ==="
-blockMesh > log.blockMesh 2>&1
-echo "=== [STAGE 2/6] surfaceFeatureExtract ==="
-surfaceFeatureExtract > log.surfaceFeatureExtract 2>&1
-echo "=== [STAGE 3/6] snappyHexMesh ==="
-snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
-echo "=== [STAGE 4/6] createBaffles ==="
-createBaffles -overwrite > log.createBaffles 2>&1
+_run_stage "blockMesh" blockMesh > log.blockMesh 2>&1
+_run_stage "surfaceFeatureExtract" surfaceFeatureExtract > log.surfaceFeatureExtract 2>&1
+_run_stage "snappyHexMesh" snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
+_run_stage "createBaffles" createBaffles -overwrite > log.createBaffles 2>&1
 echo "=== [STAGE 5/6] checkMesh ==="
 checkMesh > log.checkMesh 2>&1 || true
 """
             prep_section = (
                 f"{mesh_section}\n"
                 "rm -f 0/cellLevel 0/pointLevel 0/cellToRegion 0/surfaceIndex\n"
-                'echo "=== [STAGE 5b/6] setFields ==="\n'
-                "setFields > log.setFields 2>&1\n"
+                '_run_stage "setFields" setFields > log.setFields 2>&1\n'
             )
             if np_int > 1:
                 prep_section += (
-                    'echo "=== [STAGE 5c/6] decomposePar ==="\n'
-                    "decomposePar -force > log.decomposePar 2>&1\n"
+                    '_run_stage "decomposePar" decomposePar -force > log.decomposePar 2>&1\n'
                 )
 
         if np_int > 1:
+            btl_line = (
+                'export OMPI_MCA_btl="self,tcp"\n'
+                if use_tcp_safe
+                else 'export OMPI_MCA_btl_tcp_if_include="lo0"\n'
+            )
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam MPI ($NPROCS cores) ==="\n'
+                f"{btl_line}"
                 'MPI_EXTRA=""\n'
                 'MPI_HELP="$(mpirun --help 2>&1 || true)"\n'
                 'if echo "$MPI_HELP" | grep -q -- "--allow-run-as-root"; then MPI_EXTRA="$MPI_EXTRA --allow-run-as-root"; fi\n'
                 'if echo "$MPI_HELP" | grep -q -- "--oversubscribe"; then MPI_EXTRA="$MPI_EXTRA --oversubscribe"; fi\n'
-                'mpirun $MPI_EXTRA -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
+                'if echo "$MPI_HELP" | grep -q -- "--bind-to"; then MPI_EXTRA="$MPI_EXTRA --bind-to none"; fi\n'
+                '_run_stage "interFoam" mpirun $MPI_EXTRA -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
             )
         else:
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam (1 core seriale) ==="\n'
-                "interFoam > log.interFoam 2>&1\n"
+                '_run_stage "interFoam" interFoam > log.interFoam 2>&1\n'
             )
+
+        stage_helper = """
+_run_stage() {
+    local stage_name="$1"
+    shift
+    echo "=== STAGE_START ${stage_name} ==="
+    if "$@"; then
+        echo "=== STAGE_OK ${stage_name} ==="
+    else
+        local rc=$?
+        echo "=== STAGE_FAIL ${stage_name} RC=${rc} ===" >&2
+        exit "$rc"
+    fi
+}
+""".lstrip("\n")
 
         if btype == "macos_native":
             mac_info = backend_info.get("macos_openfoam") or {}
@@ -457,13 +477,32 @@ checkMesh > log.checkMesh 2>&1 || true
                 source_line = f'set +u; source {sh_quote(mac_info["bashrc"])}; set -u\n'
             sh_script = f"""#!/bin/bash
 set -eo pipefail
+# Sanitize parent/PyInstaller dynamic-linker & Python vars before OpenFOAM/OpenMPI runs
+unset DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_INSERT_LIBRARIES LD_LIBRARY_PATH PYTHONHOME PYTHONPATH _MEIPASS2 QT_PLUGIN_PATH
 export PATH="${{PATH:-}}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# Prevent Apple Silicon ARM64 FPCR trap -> SIGILL (exit code 132) in OpenFOAM v2412
+# (Post-run integrity verifier strictly checks residuals & forces for NaN/Inf/completeness)
+export FOAM_SIGFPE=false
+export FOAM_SETNAN=false
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1
-{source_line}cd {sh_quote(case_dir)}
+# Isolated short TMPDIR prevents macOS 104-byte sockaddr_un socket overflow & PMIx/shmem collisions across points
+KS_TMPDIR="$(mktemp -d /tmp/ks_of.XXXXXX)"
+trap 'rm -rf "$KS_TMPDIR" 2>/dev/null || true' EXIT
+export TMPDIR="$KS_TMPDIR"
+export PMIX_MCA_ptl_base_tmpdir="$KS_TMPDIR"
+export PRTE_MCA_prte_tmpdir_base="$KS_TMPDIR"
+export PMIX_MCA_gds=hash
+export PMIX_MCA_psec=native
+export PMIX_MCA_ptl_base_if_include=lo0
+export OMPI_MCA_btl_tcp_if_include=lo0
+export OMPI_MCA_hwloc_base_binding_policy=none
+ulimit -n 4096 2>/dev/null || true
+ulimit -s unlimited 2>/dev/null || ulimit -s 65532 2>/dev/null || true
+{stage_helper}{source_line}cd {sh_quote(case_dir)}
 NPROCS="${{1:-{np_int}}}"
 {prep_section}
 {solve_section}
@@ -496,7 +535,8 @@ echo "=== SOLVE DONE ==="
 set -eo pipefail
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
-for p in /usr/lib/openfoam/openfoam2412/etc/bashrc /opt/openfoam2412/etc/bashrc /opt/OpenFOAM/OpenFOAM-v2412/etc/bashrc; do
+export OMP_NUM_THREADS=1
+{stage_helper}for p in /usr/lib/openfoam/openfoam2412/etc/bashrc /opt/openfoam2412/etc/bashrc /opt/OpenFOAM/OpenFOAM-v2412/etc/bashrc; do
   if [ -f "$p" ]; then set +u; source "$p"; break; fi
 done
 cd /case
@@ -524,48 +564,63 @@ echo "=== SOLVE DONE ==="
         wsl_case = windows_to_wsl_path(case_dir, distro=distro, wsl_exe=wsl_exe)
         q_wsl_case = sh_quote(wsl_case)
 
+        stage_helper_wsl = """
+_run_stage() {
+    local stage_name="$1"
+    shift
+    echo "=== STAGE_START ${stage_name} ==="
+    if "$@"; then
+        echo "=== STAGE_OK ${stage_name} ==="
+    else
+        local rc=$?
+        echo "=== STAGE_FAIL ${stage_name} RC=${rc} ===" >&2
+        exit "$rc"
+    fi
+}
+""".lstrip("\n")
+
         if is_resuming:
             prep_section = 'echo "=== [RESUME] Ripresa simulazione da latestTime ==="\n'
         else:
             mesh_section = "" if reuse_mesh else """
-echo "=== [STAGE 1/6] blockMesh ==="
-blockMesh > log.blockMesh 2>&1
-echo "=== [STAGE 2/6] surfaceFeatureExtract ==="
-surfaceFeatureExtract > log.surfaceFeatureExtract 2>&1
-echo "=== [STAGE 3/6] snappyHexMesh ==="
-snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
-echo "=== [STAGE 4/6] createBaffles ==="
-createBaffles -overwrite > log.createBaffles 2>&1
+_run_stage "blockMesh" blockMesh > log.blockMesh 2>&1
+_run_stage "surfaceFeatureExtract" surfaceFeatureExtract > log.surfaceFeatureExtract 2>&1
+_run_stage "snappyHexMesh" snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
+_run_stage "createBaffles" createBaffles -overwrite > log.createBaffles 2>&1
 echo "=== [STAGE 5/6] checkMesh ==="
 checkMesh > log.checkMesh 2>&1 || true
 """
             prep_section = (
                 f"{mesh_section}\n"
                 "rm -f 0/cellLevel 0/pointLevel 0/cellToRegion 0/surfaceIndex\n"
-                'echo "=== [STAGE 5b/6] setFields ==="\n'
-                "setFields > log.setFields 2>&1\n"
+                '_run_stage "setFields" setFields > log.setFields 2>&1\n'
             )
             if np_int > 1:
                 prep_section += (
-                    'echo "=== [STAGE 5c/6] decomposePar ==="\n'
-                    "decomposePar -force > log.decomposePar 2>&1\n"
+                    '_run_stage "decomposePar" decomposePar -force > log.decomposePar 2>&1\n'
                 )
 
         if np_int > 1:
+            btl_wsl = 'export OMPI_MCA_btl="self,tcp"\n' if use_tcp_safe else ""
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam MPI ($NPROCS cores) ==="\n'
-                'mpirun --allow-run-as-root --oversubscribe -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
+                f"{btl_wsl}"
+                '_run_stage "interFoam" mpirun --allow-run-as-root --oversubscribe -np "$NPROCS" interFoam -parallel > log.interFoam 2>&1\n'
             )
         else:
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam (1 core seriale) ==="\n'
-                "interFoam > log.interFoam 2>&1\n"
+                '_run_stage "interFoam" interFoam > log.interFoam 2>&1\n'
             )
 
         sh_script = f"""#!/bin/bash
 set -eo pipefail
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+export OMP_NUM_THREADS=1
+KS_TMPDIR="$(mktemp -d /tmp/ks_of.XXXXXX)"
+trap 'rm -rf "$KS_TMPDIR" 2>/dev/null || true' EXIT
+export TMPDIR="$KS_TMPDIR"
 OF_RC=""
 for p in /usr/lib/openfoam/openfoam2412/etc/bashrc /opt/openfoam2412/etc/bashrc; do
   if [ -f "$p" ]; then OF_RC="$p"; break; fi
@@ -576,7 +631,7 @@ if [ -z "$OF_RC" ]; then
 fi
 set +u
 source "$OF_RC"
-cd {q_wsl_case}
+{stage_helper_wsl}cd {q_wsl_case}
 NPROCS="${{1:-{np_int}}}"
 {prep_section}
 {solve_section}
@@ -705,7 +760,7 @@ def run_cfd_self_check(n_procs: int = 4, progress_cb=None) -> dict:
 
     emit(f"2/3 Esecuzione mesh + interFoam MPI ({cores} core via {btype})...")
     t0 = time.time()
-    proc = run_external(cmd, timeout_s=300.0)
+    proc = run_external(cmd, timeout_s=300.0, clean_env=True)
     dt_s = round(time.time() - t0, 1)
     if proc.returncode != 0:
         err_detail = (proc.stdout or "").strip()
