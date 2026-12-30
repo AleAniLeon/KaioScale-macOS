@@ -52,7 +52,8 @@ def test_macos_version_and_cfd_runner_scripts(tmp_path):
     assert "OPENBLAS_NUM_THREADS=1" in sh_txt
     assert "VECLIB_MAXIMUM_THREADS=1" in sh_txt
     assert "FOAM_SIGFPE=false" in sh_txt
-    assert "PMIX_MCA_gds=hash" in sh_txt
+    assert 'export TMPDIR="$KS_TMPDIR"' in sh_txt
+    assert "PMIX_MCA_ptl_base_if_include" not in sh_txt
     assert "KS_TMPDIR=" in sh_txt
     assert "mpirun --help" in sh_txt
 

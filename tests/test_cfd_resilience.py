@@ -152,7 +152,8 @@ def test_macos_runner_script_prevents_sigill_132_and_pmix_hazards(tmp_path):
     assert "unset DYLD_LIBRARY_PATH" in sh_txt
     assert "mktemp -d /tmp/ks_of.XXXXXX" in sh_txt
     assert "trap 'rm -rf \"$KS_TMPDIR\"" in sh_txt
-    assert "export PMIX_MCA_gds=hash" in sh_txt
+    assert 'export TMPDIR="$KS_TMPDIR"' in sh_txt
+    assert "PMIX_MCA_ptl_base_if_include" not in sh_txt
     assert "--bind-to none" in sh_txt
     assert 'OMPI_MCA_btl="self,tcp"' in sh_txt
     assert "STAGE_FAIL" in sh_txt

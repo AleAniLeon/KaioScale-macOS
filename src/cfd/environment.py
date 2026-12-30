@@ -436,8 +436,9 @@ checkMesh > log.checkMesh 2>&1 || true
         if np_int > 1:
             btl_line = (
                 'export OMPI_MCA_btl="self,tcp"\n'
+                'export OMPI_MCA_btl_tcp_if_include="lo0"\n'
                 if use_tcp_safe
-                else 'export OMPI_MCA_btl_tcp_if_include="lo0"\n'
+                else ""
             )
             solve_section = (
                 'echo "=== [STAGE 6/6] interFoam MPI ($NPROCS cores) ==="\n'
@@ -489,17 +490,11 @@ export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1
-# Isolated short TMPDIR prevents macOS 104-byte sockaddr_un socket overflow & PMIx/shmem collisions across points
+# Isolated short TMPDIR prevents macOS 104-byte sockaddr_un socket overflow & shmem collisions across points
+# NOTE: Keep OpenMPI 5 / PMIx 5 listener defaults untouched on macOS (overriding PMIx listener breaks with RC=213)
 KS_TMPDIR="$(mktemp -d /tmp/ks_of.XXXXXX)"
 trap 'rm -rf "$KS_TMPDIR" 2>/dev/null || true' EXIT
 export TMPDIR="$KS_TMPDIR"
-export PMIX_MCA_ptl_base_tmpdir="$KS_TMPDIR"
-export PRTE_MCA_prte_tmpdir_base="$KS_TMPDIR"
-export PMIX_MCA_gds=hash
-export PMIX_MCA_psec=native
-export PMIX_MCA_ptl_base_if_include=lo0
-export OMPI_MCA_btl_tcp_if_include=lo0
-export OMPI_MCA_hwloc_base_binding_policy=none
 ulimit -n 4096 2>/dev/null || true
 ulimit -s unlimited 2>/dev/null || ulimit -s 65532 2>/dev/null || true
 {stage_helper}{source_line}cd {sh_quote(case_dir)}
