@@ -214,6 +214,13 @@ def get_updates_dir() -> Path:
     return d
 
 
+def get_telemetry_dir() -> Path:
+    """Dedicated isolated user storage for the standalone Telemetrie module."""
+    d = get_data_root() / "telemetry"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def _sysctl_int_darwin(name: bytes) -> int | None:
     if sys.platform != "darwin":
         return None
