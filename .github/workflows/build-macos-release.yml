@@ -19,16 +19,16 @@ on:
         required: false
         default: "KAIOSCALE V3 BETA (v3.0.0-beta.1) per macOS: risoluzione definitiva errore CFD 132 (SIGILL) su Apple Silicon con gestione robusta checkpoint/retry/integrita, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6, XRK/XRZ/CSV/GPX, confronto giri GPS con delta-time e settori, grafici sincronizzati e mappa circuito) e auto-updater OTA con rollback automatico."
       runner:
-        description: "macOS Apple Silicon runner label (macos-14 or macos-latest)"
+        description: "macOS Apple Silicon runner label (macos-latest, macos-15 or macos-26)"
         required: false
-        default: "macos-14"
+        default: "macos-latest"
 
 permissions:
   contents: write
 
 jobs:
   build-test-release:
-    runs-on: ${{ github.event.inputs.runner || 'macos-14' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
