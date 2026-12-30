@@ -2,6 +2,24 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [3.0.0-beta.1] — KAIOSCALE V3 BETA: Risoluzione Definitiva Errore CFD 132 & Modulo Autonomo Telemetrie
+
+### Corretto
+- **Risoluzione definitiva dell'errore CFD `132` (`SIGILL`) su macOS Apple Silicon:**
+  - Disabilitato `FOAM_SIGFPE=false` e `FOAM_SETNAN=false` in `run_macos.sh` (su ARM64 Apple Silicon i trap hardware FPE riattivati da OpenFOAM v2312+/v2412 consegnano `SIGILL` = codice 132 durante le riduzioni parallele MPI di `interFoam`/`cyclicAMI`/`GAMG`), mantenendo il controllo rigoroso NaN/Inf e completezza lato Python a fine fase.
+  - Rimossa la contaminazione delle variabili d'ambiente PyInstaller/Qt (`DYLD_*`, `PYTHONHOME`, `PYTHONPATH`, `QT_*`) nei sottoprocessi OpenFOAM/MPI (`sanitize_external_env`), aggiunta directory temporanea corta dedicata per ogni run (`mktemp -d /tmp/ks_of.XXXXXX` con cleanup `trap EXIT` per evitare il superamento del limite macOS 104 byte `sun_path` dei socket PMIx/OpenMPI 5.0.5+), configurazione esplicita `PMIX_MCA_gds=hash`, `PMIX_MCA_psec=native`, `PMIX_MCA_ptl_base_if_include=lo0`, `OMPI_MCA_btl_tcp_if_include=lo0`, `--bind-to none` e `ulimit -n`/`-s`.
+  - Gestione sicura dei checkpoint (`.kaioscale_state.json`): impedita la ripresa cieca da cartelle `processor*` corrotte dopo un crash, pulizia mirata dei soli artefatti solver preservando la mesh verificata, retry automatico progressivo limitato ai soli errori recuperabili con escalation (`default` → `OMPI_MCA_btl=self,tcp` → fallback seriale 1-core), watchdog di timeout e gate di integrità obbligatorio prima di marcare un punto o un batch come completato.
+  - Deduplicazione deterministica dei timestamp in `parse_openfoam_forces()` sulle simulazioni riprese.
+
+### Aggiunto
+- **Nuova sezione indipendente `Telemetrie` nel menu laterale:** ambiente integrato per acquisizione, archiviazione, analisi e confronto giri completamente isolato dai moduli CFD, CAD 3D ed eliche (storage dedicato in `~/Library/Application Support/KaioScale/telemetry/`).
+- **Supporto AiM MyChron 5 / 5S / 6 & importazione multi-formato:**
+  - Decoder nativo `.xrk` / `.xrz` (MyChron 5, 5S, 6 e Race Studio 3), parser `.csv` (AiM RS2/RS3 e CSV generico), `.gpx` e formato archivio lossless `.ks_tel`, con importazione multipla, Drag & Drop, conservazione immutabile dei file originali e messaggi espliciti per file non validi o `.drk` proprietari.
+  - Rilevamento reale reti Wi-Fi MyChron su macOS (`networksetup`/`system_profiler`), sonda di raggiungibilità TCP, ricerca automatica archivi locali Race Studio 3 e volumi USB-C MyChron 6, con guida trasparente ai limiti protocollari ufficiali AiM.
+- **Archivio telemetrico persistente (SQLite + NPZ compresso):** cartelle/gruppi personalizzati, metadati completi, ricerca e filtri, rinomina sessioni e giri, duplicazione, eliminazione con conferma ed export `.ks_tel`/CSV.
+- **Analisi giri, grafici sincronizzati & mappa circuito GPS:** confronto multi-giro allineato spazialmente sul tracciato GPS (o distanza/tempo in assenza GPS), Delta-Time (`Δt`), settori S1/S2/S3, grafici `pyqtgraph` a 60 fps con cursore sincronizzato, personalizzazione canali (colore, scala Y, Solo), diagnostica automatica dai dati misurati e mappa circuito GPS interattiva.
+- **Auto-updater OTA macOS con rollback automatico:** verifica integrità del nuovo bundle `KaioScale.app` e ripristino automatico di `KaioScale.app.old` in caso di errore durante lo swap.
+
 ## [1.0.4] — Fix Setup OpenFOAM macOS, Slider Estetici & Ottimizzazione Apple Silicon
 
 ### Corretto

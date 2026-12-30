@@ -95,12 +95,16 @@ def build_app(dist_dir: Path) -> Path:
         f"{ROOT / 'installer' / 'setup_openfoam_macos.sh'}:installer",
         "--collect-submodules",
         "pyqtgraph",
+        "--collect-submodules",
+        "src.telemetry",
         "--collect-all",
         "OCP",
         "--collect-data",
         "certifi",
         "--collect-data",
         "matplotlib",
+        "--hidden-import",
+        "sqlite3",
         "--hidden-import",
         "matplotlib.backends.backend_qtagg",
         "--hidden-import",
@@ -126,9 +130,13 @@ def build_app(dist_dir: Path) -> Path:
     if plist_p.exists():
         with open(plist_p, "rb") as f:
             pl = plistlib.load(f)
+        import re
+        num_parts = re.findall(r"\d+", APP_VERSION)[:4]
+        while len(num_parts) < 3:
+            num_parts.append("0")
         pl["CFBundleDisplayName"] = "KaioScale"
         pl["CFBundleShortVersionString"] = APP_VERSION
-        pl["CFBundleVersion"] = APP_VERSION
+        pl["CFBundleVersion"] = ".".join(num_parts)
         pl["LSMinimumSystemVersion"] = "12.0"
         pl["NSHighResolutionCapable"] = True
         pl["NSPrincipalClass"] = "NSApplication"

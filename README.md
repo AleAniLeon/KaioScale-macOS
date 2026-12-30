@@ -2,7 +2,9 @@
 
 **KaioScale** è un'app desktop open-source (MIT) per **macOS 12+ (Apple Silicon & Intel)** dedicata alla metrologia CAD 3D, alla simulazione CFD multifase automatizzata (**OpenFOAM v2412**) e alla simulazione giro/partenza/telemetria per **eliche di superficie 3 pale sinistrorse (LH)** della categoria motonautica **UIM Formula 125 Hydro GP**.
 
-## Funzionalità Principali (v1.0.0)
+## Funzionalità Principali (KAIOSCALE V3 BETA — v3.0.0-beta.1)
+- **Sezione autonoma `Telemetrie` (AiM MyChron 5 / 5S / 6):** importazione nativa `.xrk`/`.xrz`, `.csv` (AiM RS2/RS3 e generici), `.gpx` e `.ks_tel` con Drag & Drop e copia immutabile dei file originali, archivio persistente SQLite + NPZ con cartelle/filtri/rinomina/export, confronto multi-giro allineato via GPS con Delta-Time (`Δt`) e settori S1/S2/S3, grafici `pyqtgraph` sincronizzati a 60 fps, mappa circuito GPS interattiva e rilevamento Wi-Fi / Race Studio 3 / USB-C.
+- **Motore CFD OpenFOAM v2412 resiliente su Apple Silicon:** fix definitivo dell'errore `132` (`SIGILL`) con sanitizzazione ambiente PyInstaller/Qt, `FOAM_SIGFPE=false`, `TMPDIR` corto isolato per PMIx/OpenMPI 5+, checkpoint verificati (`.kaioscale_state.json`), retry progressivo con escalation MPI (`default` → `tcp_safe` → seriale), watchdog di timeout e gate rigoroso di integrità post-run.
 - **Viewer 3D OpenGL Offscreen-FBO 4× MSAA** con rilevamento topologico a componenti connesse delle 3 pale, piano d'acqua regolabile, orbita/pan/zoom con inerzia e doppio clic per centrare.
 - **Metrologia automatica 0.30R–0.90R** (diametro, EAR, passo corda/ingresso/cup, rake, spessore TE, chiusura automatica del foro mozzo per CFD).
 - **Simulazione Rapida + Completa OpenFOAM v2412** (nativo macOS via Homebrew oppure container Docker/Colima) con pre-flight automatico, residui live, pausa/ripresa (`writeNow`/`latestTime`), annullamento pulito e protezione chiusura finestra.

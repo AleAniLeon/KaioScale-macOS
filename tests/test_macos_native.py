@@ -25,7 +25,7 @@ from src.ui.widgets.prop_3d_viewer import _compute_blade_ids
 
 
 def test_macos_version_and_cfd_runner_scripts(tmp_path):
-    assert APP_VERSION.startswith("1.")
+    assert APP_VERSION.startswith("3.")
     assert OTA_GITHUB_REPO == "AleAniLeon/KaioScale-macOS"
 
     # 1. Native Homebrew macOS OpenFOAM runner script
@@ -51,6 +51,9 @@ def test_macos_version_and_cfd_runner_scripts(tmp_path):
     assert "OMP_NUM_THREADS=1" in sh_txt
     assert "OPENBLAS_NUM_THREADS=1" in sh_txt
     assert "VECLIB_MAXIMUM_THREADS=1" in sh_txt
+    assert "FOAM_SIGFPE=false" in sh_txt
+    assert "PMIX_MCA_gds=hash" in sh_txt
+    assert "KS_TMPDIR=" in sh_txt
     assert "mpirun --help" in sh_txt
 
     # 2. Docker / Colima OpenFOAM v2412 runner script

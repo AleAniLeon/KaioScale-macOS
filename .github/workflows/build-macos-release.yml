@@ -9,7 +9,7 @@ on:
       version:
         description: "Release version (e.g. 1.0.0)"
         required: true
-        default: "1.0.0"
+        default: "3.0.0-beta.1"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "Prima release ufficiale KaioScale v1.0.0 per macOS (Apple Silicon): metrologia CAD 3D, CFD OpenFOAM v2412, telemetria UIM F125, interfaccia Liquid Glass con vibrancy nativa macOS e aggiornamenti OTA firmati Ed25519."
+        default: "KAIOSCALE V3 BETA (v3.0.0-beta.1) per macOS: risoluzione definitiva errore CFD 132 (SIGILL) su Apple Silicon con gestione robusta checkpoint/retry/integrita, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6, XRK/XRZ/CSV/GPX, confronto giri GPS con delta-time e settori, grafici sincronizzati e mappa circuito) e auto-updater OTA con rollback automatico."
 
 permissions:
   contents: write

@@ -46,6 +46,11 @@ def test_semver_comparisons():
     assert is_newer_version("1.0.1", "1.0.0") is True
     assert is_newer_version("1.1.0", "1.0.9") is True
     assert is_newer_version("2.0.0", "1.9.9") is True
+    assert is_newer_version("3.0.0-beta.1", "1.0.4") is True
+    assert is_newer_version("3.0.0-beta.2", "3.0.0-beta.1") is True
+    assert is_newer_version("3.0.0", "3.0.0-beta.1") is True
+    assert is_newer_version("3.0.0-beta.1", "3.0.0-beta.1") is False
+    assert is_newer_version("3.0.0-beta.1", "3.0.0") is False
     assert is_newer_version("1.0.0", "1.0.0") is False
     assert is_newer_version("0.9.9", "1.0.0") is False
 
@@ -137,7 +142,9 @@ def test_ota_ed25519_loopback_flow(tmp_path):
             "macos_dmg", dl_patch, tmp_path / "KaioScale.app", wait_pid=os.getpid(), log_path=tmp_path / "ota_mac2.log"
         )
         assert "ditto" in sh1.read_text(encoding="utf-8")
+        assert "ROLLBACK COMPLETED" in sh1.read_text(encoding="utf-8")
         assert "hdiutil" in sh2.read_text(encoding="utf-8")
+        assert "ROLLBACK COMPLETED" in ps2_txt
 
         if sys.platform == "win32":
             # Verify PowerShell parser finds zero syntax errors in both generated scripts

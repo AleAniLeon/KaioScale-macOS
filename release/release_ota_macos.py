@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from src.core.updater import build_signing_payload, verify_manifest_signature
+from src.core.version import APP_RELEASE_NAME
 
 DEFAULT_PRIV_KEY = Path.home() / ".kaioscale_signing" / "ota_ed25519_private.pem"
 
@@ -142,6 +143,7 @@ def main():
 
     manifest = {
         "app": "KaioScale",
+        "release_name": APP_RELEASE_NAME,
         "platform": "macos",
         "version": args.version,
         "tag": tag,
@@ -185,7 +187,7 @@ def main():
             "--repo",
             args.repo,
             "--title",
-            f"KaioScale macOS {tag}",
+            f"{APP_RELEASE_NAME} macOS ({tag})",
             "--notes",
             args.notes,
             "--latest",
