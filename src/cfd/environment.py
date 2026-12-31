@@ -775,7 +775,7 @@ def run_cfd_self_check(n_procs: int = 4, progress_cb=None) -> dict:
             "ok": False,
             "backend": btype,
             "duration_s": dt_s,
-            "error": f"Mini-CFD fallita (codice {proc.returncode}): {err_detail[-700:]}",
+            "error": f"Mini-CFD fallita (codice {proc.returncode}): {err_detail[-3200:]}",
         }
 
     emit("3/3 Verifica forze postProcessing...")

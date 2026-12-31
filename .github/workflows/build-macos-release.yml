@@ -77,7 +77,11 @@ jobs:
       - name: Verify real macOS OpenFOAM v2412 installation & MPI mini-CFD (--self-check)
         run: |
           bash installer/setup_openfoam_macos.sh --mode native
-          python -m src.main --self-check
+          python -m src.main --self-check || {
+            echo "=== FULL TAIL OF log.interFoam ==="
+            tail -n 100 "$HOME/.kaioscale/runs/_self_check_mini/log.interFoam" 2>/dev/null || true
+            exit 1
+          }
 
       - name: Build native KaioScale.app & run compiled --smoke-test
         run: python build/build_macos.py --dist-dir dist_macos
@@ -144,7 +148,11 @@ jobs:
       - name: Verify real macOS OpenFOAM v2412 installation & MPI mini-CFD (--self-check)
         run: |
           bash installer/setup_openfoam_macos.sh --mode native
-          python -m src.main --self-check
+          python -m src.main --self-check || {
+            echo "=== FULL TAIL OF log.interFoam ==="
+            tail -n 100 "$HOME/.kaioscale/runs/_self_check_mini/log.interFoam" 2>/dev/null || true
+            exit 1
+          }
 
       - name: Build native KaioScale.app & run compiled --smoke-test
         run: python build/build_macos.py --dist-dir dist_macos

@@ -52,6 +52,9 @@ def _run_self_check_cli(log) -> int:
         return 2
     res = run_cfd_self_check(n_procs=min(4, st.get("cpu_default_mpi", 4)), progress_cb=lambda m: print(" ", m))
     print("Self-Check Outcome:", res)
+    if not res.get("ok") and res.get("error"):
+        print("=== SELF-CHECK ERROR DETAIL ===")
+        print(res["error"])
     return 0 if res.get("ok") else 1
 
 
