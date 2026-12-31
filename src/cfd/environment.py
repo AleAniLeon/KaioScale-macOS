@@ -478,13 +478,14 @@ _run_stage() {
                 source_line = f'set +u; source {sh_quote(mac_info["bashrc"])}; set -u\n'
             sh_script = f"""#!/bin/bash
 set -eo pipefail
-# Sanitize parent/PyInstaller dynamic-linker & Python vars before OpenFOAM/OpenMPI runs
-unset DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_INSERT_LIBRARIES LD_LIBRARY_PATH PYTHONHOME PYTHONPATH _MEIPASS2 QT_PLUGIN_PATH
+# Parent PyInstaller/Qt DYLD_* vars are stripped BEFORE launching openfoam via proc_launcher.sanitize_external_env();
+# Preserve OpenFOAM dynamic library paths set by etc/bashrc for libforces/libPstream!
+unset PYTHONHOME PYTHONPATH _MEIPASS2 QT_PLUGIN_PATH
 export PATH="${{PATH:-}}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # Prevent Apple Silicon ARM64 FPCR trap -> SIGILL (exit code 132) in OpenFOAM v2412
 # (Post-run integrity verifier strictly checks residuals & forces for NaN/Inf/completeness)
 export FOAM_SIGFPE=false
-export FOAM_SETNAN=false
+unset FOAM_SETNAN
 export OMPI_ALLOW_RUN_AS_ROOT=1
 export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 export OMP_NUM_THREADS=1
@@ -764,7 +765,7 @@ def run_cfd_self_check(n_procs: int = 4, progress_cb=None) -> dict:
             if os.path.exists(lp):
                 try:
                     with open(lp, "r", encoding="utf-8", errors="ignore") as f:
-                        tail = f.read()[-600:].strip()
+                        tail = f.read()[-2400:].strip()
                     if tail:
                         err_detail = f"{err_detail}\n[{lg}] {tail}" if err_detail else f"[{lg}] {tail}"
                         break
