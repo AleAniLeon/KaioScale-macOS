@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.0.0)"
+        description: "Release version (e.g. 3.0.0-beta.1)"
         required: true
         default: "3.0.0-beta.1"
       publish:
@@ -17,18 +17,40 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V3 BETA (v3.0.0-beta.1) per macOS: risoluzione definitiva errore CFD 132 (SIGILL) su Apple Silicon con gestione robusta checkpoint/retry/integrita, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6, XRK/XRZ/CSV/GPX, confronto giri GPS con delta-time e settori, grafici sincronizzati e mappa circuito) e auto-updater OTA con rollback automatico."
+        default: "KAIOSCALE V3 BETA (v3.0.0-beta.1) per macOS: risoluzione definitiva errore CFD 132 (SIGILL) su Apple Silicon con gestione robusta checkpoint/retry/integrita, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6, XRK/XRZ/CSV/GPX, selettori Liquid Glass, confronto giri GPS con delta-time e settori, grafici sincronizzati e mappa circuito) e auto-updater OTA con rollback automatico."
       runner:
-        description: "macOS Apple Silicon runner label (macos-latest, macos-15 or macos-26)"
+        description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
-        default: "macos-latest"
+        default: "macos-15"
 
 permissions:
   contents: write
 
+concurrency:
+  group: macos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Fast zero-queue Linux lint gate on every branch push (avoids wasting scarce macOS ARM64 runner slots)
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ruff & lint
+        run: |
+          pip install ruff
+          ruff check src tests
+
+  # Primary Apple Silicon macOS build/test/OpenFOAM/release job (runs ONLY on tags v* or manual dispatch)
   build-test-release:
-    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [lint]
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -75,7 +97,74 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KaioScale macOS v${VER} — Release ufficiale con OTA firmato Ed25519."
+            NOTES="KAIOSCALE V3 BETA (v${VER}) per macOS — Fix definitivo errore CFD 132 su Apple Silicon, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6) e OTA firmato Ed25519."
+          fi
+          PUB_FLAG=""
+          if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
+            PUB_FLAG="--publish"
+          fi
+          python release/release_ota_macos.py \
+            --version "$VER" \
+            --repo "${{ github.repository }}" \
+            --app dist_macos/KaioScale.app \
+            --notes "$NOTES" \
+            $PUB_FLAG
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaioscale-macos-release
+          path: Output/ota_macos_v*/
+
+  # Automatic failover onto alternate Apple Silicon pool ONLY if GitHub cancels primary job due to runner capacity
+  build-test-release-failover:
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.lint.result == 'success' && needs.build-test-release.result == 'cancelled'
+    needs: [lint, build-test-release]
+    runs-on: macos-26
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies & build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller ruff
+
+      - name: Full automated test suite on real macOS (pytest)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest tests/ -v
+
+      - name: Verify real macOS OpenFOAM v2412 installation & MPI mini-CFD (--self-check)
+        run: |
+          bash installer/setup_openfoam_macos.sh --mode native
+          python -m src.main --self-check
+
+      - name: Build native KaioScale.app & run compiled --smoke-test
+        run: python build/build_macos.py --dist-dir dist_macos
+
+      - name: Package DMG + Patch ZIP & sign OTA manifest (Ed25519)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OTA_ED25519_PRIVATE_KEY_B64: ${{ secrets.OTA_ED25519_PRIVATE_KEY_B64 }}
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+              VER="${GITHUB_REF_NAME#v}"
+            else
+              VER="$(python -c 'from src.core.version import APP_VERSION; print(APP_VERSION)')"
+            fi
+          fi
+          NOTES="${{ github.event.inputs.notes }}"
+          if [ -z "$NOTES" ]; then
+            NOTES="KAIOSCALE V3 BETA (v${VER}) per macOS — Fix definitivo errore CFD 132 su Apple Silicon, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6) e OTA firmato Ed25519."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
