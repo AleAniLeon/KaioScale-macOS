@@ -142,6 +142,8 @@ def test_macos_runner_script_prevents_sigill_132_and_pmix_hazards(tmp_path):
         assert "_run_stage" in sh_txt
         assert "STAGE_FAIL" in sh_txt
         assert 'OMPI_MCA_btl="self,tcp"' in sh_txt
+        assert "mergeOrSplitBaffles -split -overwrite" in sh_txt
+        assert "constant/polyMesh/pointLevel" in sh_txt
         assert "mktemp -d /tmp/ks_of.XXXXXX" in sh_txt
         return
 
@@ -158,6 +160,8 @@ def test_macos_runner_script_prevents_sigill_132_and_pmix_hazards(tmp_path):
     assert "--bind-to none" in sh_txt
     assert 'OMPI_MCA_btl="self,tcp"' in sh_txt
     assert "STAGE_FAIL" in sh_txt
+    assert "mergeOrSplitBaffles -split -overwrite" in sh_txt
+    assert "constant/polyMesh/pointLevel" in sh_txt
     assert "ulimit -n 4096" in sh_txt
 
 
