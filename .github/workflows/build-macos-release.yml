@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 4.0.0-beta.2)"
+        description: "Release version (e.g. 4.0.0-beta.3)"
         required: true
-        default: "4.0.0-beta.2"
+        default: "4.0.0-beta.3"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.2) per macOS: nuova dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (in modalita Tempo e Distanza), mappa circuito GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta senza unita, slide orizzontale grafico con due dita sul trackpad e RoxAI potenziata su motori 2 tempi high-performance."
+        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.3) per macOS: barra superiore dedicata ai veri Delta Tempo e Delta Metri (coerenti in modalita Tempo e Distanza), rimossa barra zoom superflua per lasciare massimo spazio ai grafici, pannello valori live e mappa GPS stretti a destra."
       runner:
         description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
@@ -101,7 +101,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (sia in modalita Tempo che Distanza), mappa GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta, slide orizzontale grafici a due dita sul trackpad e RoxAI potenziata per motori 2 tempi high-performance."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Barra superiore dedicata ai veri Delta Tempo (dt) e Delta Metri (dm) coerenti sia in modalita Tempo che Distanza, rimossa la barra zoom (tutto via gesture), valori live e mappa GPS stretti a destra per grafici piu grandi."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -172,7 +172,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (sia in modalita Tempo che Distanza), mappa GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta, slide orizzontale grafici a due dita sul trackpad e RoxAI potenziata per motori 2 tempi high-performance."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Barra superiore dedicata ai veri Delta Tempo (dt) e Delta Metri (dm) coerenti sia in modalita Tempo che Distanza, rimossa la barra zoom (tutto via gesture), valori live e mappa GPS stretti a destra per grafici piu grandi."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
