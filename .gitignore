@@ -39,7 +39,7 @@ exports/
 logs/
 presets/
 updates/
-telemetry/
+/telemetry/
 marketing/
 ui_settings.json
 
