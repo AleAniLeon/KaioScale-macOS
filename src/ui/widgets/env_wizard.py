@@ -156,7 +156,10 @@ class EnvironmentWizardDialog(QDialog):
         return candidates[0]
 
     def _resolve_wsl_script_path(self) -> Path:
-        """Backward-compatible helper tested in pytest."""
+        """Resolve active platform OpenFOAM installer script (macOS native shell script)."""
+        mac_sh = self._resolve_script("setup_openfoam_macos.sh")
+        if mac_sh.exists():
+            return mac_sh
         return self._resolve_script("setup_wsl_openfoam.ps1")
 
     def _resolve_setup_log(self, log_name: str) -> Path:

@@ -2,6 +2,27 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [3.0.0-beta.2] — KAIOSCALE V3 BETA: Download Diretto Wi-Fi MyChron, Grafici Race Studio + "Aggiungi Funzione", Analisi Ovale Motonautico & Debloat macOS
+
+### Aggiunto
+- **Download diretto delle sessioni da AiM MyChron 5 / 5S / 6 via Wi-Fi (`TCP :2000` + keepalive `UDP :36002`):**
+  - Implementato client nativo `STCP`/`STNC` in sola lettura (zero modifiche alla configurazione dello strumento): handshake `HELLO`, lettura info dispositivo, elenco live di tutte le sessioni in memoria (`1:/mem/*.xrz`) e download multi-chunk con barra di avanzamento e importazione automatica nell'Archivio Telemetrie.
+  - Risolto il rilevamento intermittente su macOS 14/15+ (dove Apple oscura il nome SSID `<redacted>`): rilevamento tramite interfaccia Wi-Fi attiva, indirizzo `10.0.0.x`, gateway `10.0.0.1` e attesa automatica DHCP dopo la connessione Wi-Fi.
+- **"Aggiungi Funzione" stile Race Studio (Math Channels):**
+  - Nuovo editor grafico Liquid Glass per creare funzioni matematiche personalizzate sui grafici (valutatore AST vettoriale sicuro, pillole cliccabili dei canali `[Canale]`, funzioni `deriv`, `integ`, `smooth`, `lowpass`, `clamp`, `if`, `sqrt`, `abs`, anteprima live Min/Med/Max e persistenza SQLite).
+  - 8 template pronti per la motonautica (Regresso/Slip Elica F125 %, Vel/1000 RPM, Acc Long `dV/dt`, G Combinato, Indice Spinta `V·a`, `dRPM/dt`, filtri media mobile).
+- **Analisi Giri ottimizzata per Ovali Motonautici (Hydroplane / Boe):**
+  - Rispetto integrale dei giri rilevati nei file MyChron/CSV + rilevatore automatico PCA di giri su ovale GPS con cancello direzionale (anche in assenza di beacon o pista precaricata) + pulsante rapido `Ovale GPS`.
+  - Riconoscimento automatico dei circuiti ovali con 4 settori dedicati (`R1`, `B1`, `R2`, `B2`), marker `Boa 1` / `Boa 2` sulla mappa GPS e KPI dedicati (`Vmax`, `Vmin Boa`, `G-lat Max`, `RPM Max`).
+
+### Migliorato
+- **Motore grafici telemetrici stile Race Studio 3 & fix definitivo dello zoom:**
+  - Risolto il bug per cui zoomando un grafico scompariva o veniva tagliato: rimossi `setClipToView` / peak-downsampling su array con `NaN`, aggiunto `ViewBox` sincronizzato X-only con modalità `Zoom Area` / `Sposta`, `Zoom +` / `Zoom −` / `Adatta 100%` (doppio clic), `Auto-Y` dinamico sulla finestra X visibile, splitter verticale ridimensionabile tra i grafici e badge valori cursore live per ogni canale.
+- **Debloating macOS & fluidità UI:**
+  - Rimossi dal repository macOS i vecchi file Windows-only (`build_nuitka.py`, `KaioScale.iss`, script PowerShell, `release_ota.py`, `icon.ico`, `tools/shot.py`).
+  - Esclusi dal bundle `KaioScale.app` i framework Qt6 inutilizzati (`QtWebEngine`, `QtQuick`, `QtQml`, `QtMultimedia`, `Qt3D`, `QtPdf`, `QtDesigner`, ecc.), `pyqtgraph.examples`/`opengl`, stub `.pyi` e directory `tests`, riducendo peso e tempi di avvio.
+  - Migliorata la fluidità di ridisegno su macOS Retina (`BoundingRectViewportUpdate` e cursore sincronizzato a 60 Hz).
+
 ## [3.0.0-beta.1] — KAIOSCALE V3 BETA: Risoluzione Definitiva Errore CFD 132 & Modulo Autonomo Telemetrie
 
 ### Corretto

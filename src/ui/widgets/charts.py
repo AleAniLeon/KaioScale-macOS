@@ -57,11 +57,7 @@ def _style_plot_widget(pw: pg.PlotWidget, title: str, xlabel: str = "", ylabel: 
     pw.setAutoFillBackground(False)
     pw.setBackground(None)
     pw.setStyleSheet("background: transparent; border: none;")
-    pw.setOptimizationFlags(
-        QGraphicsView.DontSavePainterState | QGraphicsView.DontAdjustForAntialiasing
-    )
-    pw.setCacheMode(QGraphicsView.CacheBackground)
-    pw.setViewportUpdateMode(QGraphicsView.MinimalViewportUpdate)
+    pw.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
     vp = pw.viewport()
     if vp is not None:
         vp.setAttribute(Qt.WA_TranslucentBackground, True)

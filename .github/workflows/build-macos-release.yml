@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 3.0.0-beta.1)"
+        description: "Release version (e.g. 3.0.0-beta.2)"
         required: true
-        default: "3.0.0-beta.1"
+        default: "3.0.0-beta.2"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -101,7 +101,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) per macOS — Fix definitivo errore CFD 132 su Apple Silicon, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6) e OTA firmato Ed25519."
+            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Download diretto Wi-Fi sessioni AiM MyChron 5/5S/6 (TCP :2000), grafici stile Race Studio con zoom X sincronizzato e Auto-Y, 'Aggiungi Funzione' (Math Channels), analisi ovali motonautici 4 settori (R1/B1/R2/B2) e debloating bundle macOS."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -172,7 +172,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) per macOS — Fix definitivo errore CFD 132 su Apple Silicon, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6) e OTA firmato Ed25519."
+            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Download diretto Wi-Fi sessioni AiM MyChron 5/5S/6 (TCP :2000), grafici stile Race Studio con zoom X sincronizzato e Auto-Y, 'Aggiungi Funzione' (Math Channels), analisi ovali motonautici 4 settori (R1/B1/R2/B2) e debloating bundle macOS."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
