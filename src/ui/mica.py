@@ -131,12 +131,114 @@ def set_window_exclude_from_capture(hwnd: int, exclude: bool) -> bool:
 _DWM_LAST_STATE: dict[int, tuple] = {}
 _DWM_FRAME_EXTENDED: set[int] = set()
 _MACOS_VE_VIEWS: dict[int, int] = {}
+_MACOS_LAST_PRES_OPTS: int | None = None
+
+# macOS NSApplicationPresentationOptions bitmasks (AppKit/NSApplication.h)
+NS_APP_PRESENTATION_DEFAULT = 0
+NS_APP_PRESENTATION_AUTO_HIDE_DOCK = 1 << 1        # 0x02
+NS_APP_PRESENTATION_AUTO_HIDE_MENU_BAR = 1 << 3    # 0x08
+NS_APP_PRESENTATION_FULLSCREEN = (
+    NS_APP_PRESENTATION_AUTO_HIDE_DOCK | NS_APP_PRESENTATION_AUTO_HIDE_MENU_BAR
+)  # 0x0A
+NS_WINDOW_COLLECTION_FULLSCREEN_PRIMARY = 1 << 7   # 0x80
+
+
+def _macos_objc_runtime():
+    """Load macOS libobjc runtime with explicit 64-bit argtypes/restype."""
+    objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.objc_getClass.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = ctypes.c_void_p
+    return objc
+
+
+def _macos_msg(objc, target, sel_name: bytes, restype=ctypes.c_void_p, argtypes=(), *args):
+    fn = ctypes.CFUNCTYPE(restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes)(
+        ("objc_msgSend", objc)
+    )
+    return fn(ctypes.c_void_p(target), objc.sel_registerName(sel_name), *args)
+
+
+def set_macos_fullscreen_presentation(widget, fullscreen: bool) -> bool:
+    """
+    Synchronize macOS AppKit full-screen presentation options so a frameless full-screen
+    window truly auto-hides the macOS Dock and Menu Bar just like native macOS full-screen apps,
+    and immediately restores them when leaving full screen or losing focus.
+    Safe no-op outside macOS or in offscreen tests.
+    """
+    global _MACOS_LAST_PRES_OPTS
+    if sys.platform != "darwin" or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        return False
+    try:
+        objc = _macos_objc_runtime()
+        ns_app_cls = objc.objc_getClass(b"NSApplication")
+        ns_app = _macos_msg(objc, ns_app_cls, b"sharedApplication")
+        if not ns_app:
+            return False
+
+        target_opts = NS_APP_PRESENTATION_FULLSCREEN if fullscreen else NS_APP_PRESENTATION_DEFAULT
+        if _MACOS_LAST_PRES_OPTS != target_opts:
+            _macos_msg(objc, ns_app, b"setPresentationOptions:", None, (ctypes.c_ulong,), int(target_opts))
+            _MACOS_LAST_PRES_OPTS = target_opts
+
+        if widget is not None and hasattr(widget, "winId"):
+            ns_view_ptr = int(widget.winId() or 0)
+            if ns_view_ptr:
+                ns_win = _macos_msg(objc, ns_view_ptr, b"window")
+                if ns_win:
+                    cur_beh = int(_macos_msg(objc, ns_win, b"collectionBehavior", ctypes.c_ulong) or 0)
+                    want_beh = cur_beh | NS_WINDOW_COLLECTION_FULLSCREEN_PRIMARY
+                    if want_beh != cur_beh:
+                        _macos_msg(objc, ns_win, b"setCollectionBehavior:", None, (ctypes.c_ulong,), want_beh)
+                    _macos_msg(objc, ns_win, b"setHasShadow:", None, (ctypes.c_bool,), not bool(fullscreen))
+                    ve_ptr = _MACOS_VE_VIEWS.get(ns_win)
+                    if ve_ptr:
+                        layer = _macos_msg(objc, ve_ptr, b"layer")
+                        if layer:
+                            _macos_msg(
+                                objc,
+                                layer,
+                                b"setCornerRadius:",
+                                None,
+                                (ctypes.c_double,),
+                                0.0 if fullscreen else 24.0,
+                            )
+        return True
+    except Exception:
+        return False
+
+
+def _attach_macos_vibrancy_view(objc, content_view: int, ve_ptr: int) -> bool:
+    """
+    Attach `NSVisualEffectView` strictly as a sibling of Qt's `QNSView` (`contentView`) inside
+    `[contentView superview]` (`NSThemeFrame` / `NSNextStepFrame`) positioned `NSWindowBelow (-1)`
+    relative to `content_view`.
+    NEVER adds `ve_ptr` as a child subview of `content_view`, because CoreAnimation composites
+    child subviews ON TOP OF `QNSView`'s own drawing layer (which blurs the entire app UI!).
+    """
+    if not content_view or not ve_ptr:
+        return False
+    frame_view = _macos_msg(objc, content_view, b"superview")
+    if not frame_view:
+        return False
+    _macos_msg(
+        objc,
+        frame_view,
+        b"addSubview:positioned:relativeTo:",
+        None,
+        (ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p),
+        ve_ptr,
+        -1,            # NSWindowBelow
+        content_view,  # strictly BEHIND Qt's QNSView
+    )
+    return True
 
 
 def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int, d_blur: int, forced_opaque: bool) -> bool:
     """
     Configure native macOS NSWindow transparency, shadow, Aqua/DarkAqua appearance,
-    and NSVisualEffectView behind-window vibrancy via libobjc.dylib (zero PyObjC dependency!).
+    and behind-window NSVisualEffectView vibrancy via libobjc.dylib (zero PyObjC dependency!).
     """
     if sys.platform != "darwin" or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         return False
@@ -149,27 +251,27 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
         if not ns_view_ptr:
             return False
 
-        objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
-        objc.objc_getClass.argtypes = [ctypes.c_char_p]
-        objc.objc_getClass.restype = ctypes.c_void_p
-        objc.sel_registerName.argtypes = [ctypes.c_char_p]
-        objc.sel_registerName.restype = ctypes.c_void_p
-
-        def _msg(target, sel_name: bytes, restype=ctypes.c_void_p, argtypes=(), *args):
-            fn = ctypes.CFUNCTYPE(restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes)(
-                ("objc_msgSend", objc)
-            )
-            return fn(ctypes.c_void_p(target), objc.sel_registerName(sel_name), *args)
-
-        ns_win = _msg(ns_view_ptr, b"window")
+        objc = _macos_objc_runtime()
+        ns_win = _macos_msg(objc, ns_view_ptr, b"window")
         if not ns_win:
             return False
 
         is_translucent = bool(widget.testAttribute(Qt.WA_TranslucentBackground))
+        is_fs = bool(hasattr(widget, "isFullScreen") and widget.isFullScreen())
         want_blur = is_translucent and (not forced_opaque) and (d_blur > 0)
         w_px = max(1, int(widget.width()))
         h_px = max(1, int(widget.height()))
-        state_key = ("macos", bool(is_dark), bool(is_translucent), bool(want_blur), int(d_blur), w_px, h_px, bool(transient))
+        state_key = (
+            "macos",
+            bool(is_dark),
+            bool(is_translucent),
+            bool(want_blur),
+            int(d_blur),
+            w_px,
+            h_px,
+            bool(transient),
+            bool(is_fs),
+        )
         if _DWM_LAST_STATE.get(ns_win) == state_key:
             return True
 
@@ -177,21 +279,28 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
         ns_str_cls = objc.objc_getClass(b"NSString")
         ns_app_cls = objc.objc_getClass(b"NSAppearance")
         app_name_b = b"NSAppearanceNameDarkAqua" if is_dark else b"NSAppearanceNameAqua"
-        ns_name = _msg(ns_str_cls, b"stringWithUTF8String:", ctypes.c_void_p, (ctypes.c_char_p,), app_name_b)
+        ns_name = _macos_msg(objc, ns_str_cls, b"stringWithUTF8String:", ctypes.c_void_p, (ctypes.c_char_p,), app_name_b)
         if ns_name:
-            appearance = _msg(ns_app_cls, b"appearanceNamed:", ctypes.c_void_p, (ctypes.c_void_p,), ns_name)
+            appearance = _macos_msg(objc, ns_app_cls, b"appearanceNamed:", ctypes.c_void_p, (ctypes.c_void_p,), ns_name)
             if appearance:
-                _msg(ns_win, b"setAppearance:", None, (ctypes.c_void_p,), appearance)
+                _macos_msg(objc, ns_win, b"setAppearance:", None, (ctypes.c_void_p,), appearance)
+
+        # Ensure native macOS full-screen primary collection behavior is enabled on main windows
+        if not transient:
+            cur_beh = int(_macos_msg(objc, ns_win, b"collectionBehavior", ctypes.c_ulong) or 0)
+            want_beh = cur_beh | NS_WINDOW_COLLECTION_FULLSCREEN_PRIMARY
+            if want_beh != cur_beh:
+                _macos_msg(objc, ns_win, b"setCollectionBehavior:", None, (ctypes.c_ulong,), want_beh)
 
         if is_translucent:
             ns_color_cls = objc.objc_getClass(b"NSColor")
-            clear_col = _msg(ns_color_cls, b"clearColor")
-            _msg(ns_win, b"setOpaque:", None, (ctypes.c_bool,), False)
+            clear_col = _macos_msg(objc, ns_color_cls, b"clearColor")
+            _macos_msg(objc, ns_win, b"setOpaque:", None, (ctypes.c_bool,), False)
             if clear_col:
-                _msg(ns_win, b"setBackgroundColor:", None, (ctypes.c_void_p,), clear_col)
-            _msg(ns_win, b"setHasShadow:", None, (ctypes.c_bool,), True)
+                _macos_msg(objc, ns_win, b"setBackgroundColor:", None, (ctypes.c_void_p,), clear_col)
+            _macos_msg(objc, ns_win, b"setHasShadow:", None, (ctypes.c_bool,), not is_fs)
 
-            # 2. Manage behind-window NSVisualEffectView for real macOS desktop blur
+            # 2. Manage behind-window NSVisualEffectView strictly BEHIND Qt's contentView
             class _NSPoint(ctypes.Structure):
                 _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
@@ -201,47 +310,39 @@ def _apply_macos_vibrancy(widget, is_dark: bool, transient: bool, eff_trans: int
             class _NSRect(ctypes.Structure):
                 _fields_ = [("origin", _NSPoint), ("size", _NSSize)]
 
-            content_view = _msg(ns_win, b"contentView")
+            content_view = _macos_msg(objc, ns_win, b"contentView")
             ve_ptr = _MACOS_VE_VIEWS.get(ns_win)
             if want_blur and content_view:
                 frame_rect = _NSRect(_NSPoint(0.0, 0.0), _NSSize(float(w_px), float(h_px)))
                 if not ve_ptr:
                     ve_cls = objc.objc_getClass(b"NSVisualEffectView")
-                    ve_alloc = _msg(ve_cls, b"alloc")
-                    ve_ptr = _msg(ve_alloc, b"initWithFrame:", ctypes.c_void_p, (_NSRect,), frame_rect)
+                    ve_alloc = _macos_msg(objc, ve_cls, b"alloc")
+                    ve_ptr = _macos_msg(objc, ve_alloc, b"initWithFrame:", ctypes.c_void_p, (_NSRect,), frame_rect)
                     if ve_ptr:
                         # NSViewWidthSizable | NSViewHeightSizable = 2 | 16 = 18
-                        _msg(ve_ptr, b"setAutoresizingMask:", None, (ctypes.c_ulong,), 18)
-                        _msg(ve_ptr, b"setBlendingMode:", None, (ctypes.c_long,), 0)  # BehindWindow
-                        _msg(ve_ptr, b"setState:", None, (ctypes.c_long,), 1)         # Active
-                        _msg(ve_ptr, b"setWantsLayer:", None, (ctypes.c_bool,), True)
-                        layer = _msg(ve_ptr, b"layer")
-                        if layer:
-                            _msg(layer, b"setCornerRadius:", None, (ctypes.c_double,), 24.0 if not transient else 18.0)
-                            _msg(layer, b"setMasksToBounds:", None, (ctypes.c_bool,), True)
-                        # Insert below Qt's view (NSWindowBelow = -1)
-                        _msg(
-                            content_view,
-                            b"addSubview:positioned:relativeTo:",
-                            None,
-                            (ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p),
-                            ve_ptr,
-                            -1,
-                            None,
-                        )
-                        _MACOS_VE_VIEWS[ns_win] = ve_ptr
+                        _macos_msg(objc, ve_ptr, b"setAutoresizingMask:", None, (ctypes.c_ulong,), 18)
+                        _macos_msg(objc, ve_ptr, b"setBlendingMode:", None, (ctypes.c_long,), 0)  # BehindWindow
+                        _macos_msg(objc, ve_ptr, b"setState:", None, (ctypes.c_long,), 1)         # Active
+                        _macos_msg(objc, ve_ptr, b"setWantsLayer:", None, (ctypes.c_bool,), True)
+                        if _attach_macos_vibrancy_view(objc, content_view, ve_ptr):
+                            _MACOS_VE_VIEWS[ns_win] = ve_ptr
+                        else:
+                            ve_ptr = None
                 else:
-                    _msg(ve_ptr, b"setFrame:", None, (_NSRect,), frame_rect)
+                    _macos_msg(objc, ve_ptr, b"setFrame:", None, (_NSRect,), frame_rect)
                 if ve_ptr:
-                    # Single consistent material (Popover=6 for transient, UnderWindowBackground=21 for main window)
-                    # prevents jarring brightness/tint jumps while dragging the Desktop Blur slider.
+                    layer = _macos_msg(objc, ve_ptr, b"layer")
+                    if layer:
+                        rad = 0.0 if is_fs else (18.0 if transient else 24.0)
+                        _macos_msg(objc, layer, b"setCornerRadius:", None, (ctypes.c_double,), rad)
+                        _macos_msg(objc, layer, b"setMasksToBounds:", None, (ctypes.c_bool,), True)
                     mat = 6 if transient else 21
-                    _msg(ve_ptr, b"setMaterial:", None, (ctypes.c_long,), mat)
-                    _msg(ve_ptr, b"setHidden:", None, (ctypes.c_bool,), False)
+                    _macos_msg(objc, ve_ptr, b"setMaterial:", None, (ctypes.c_long,), mat)
+                    _macos_msg(objc, ve_ptr, b"setHidden:", None, (ctypes.c_bool,), False)
                     alpha_v = max(0.0, min(1.0, d_blur / 100.0))
-                    _msg(ve_ptr, b"setAlphaValue:", None, (ctypes.c_double,), float(alpha_v))
+                    _macos_msg(objc, ve_ptr, b"setAlphaValue:", None, (ctypes.c_double,), float(alpha_v))
             elif ve_ptr:
-                _msg(ve_ptr, b"setHidden:", None, (ctypes.c_bool,), True)
+                _macos_msg(objc, ve_ptr, b"setHidden:", None, (ctypes.c_bool,), True)
 
         _DWM_LAST_STATE[ns_win] = state_key
         return True

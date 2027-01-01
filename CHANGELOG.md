@@ -2,6 +2,17 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [3.0.0-beta.3] — KAIOSCALE V3 BETA: Riferimenti Integrati USA & B-004-2, Barra 8 Eliche, Fix Sfocatura/Trasparenza macOS & Schermo Intero Reale
+
+### Corretto
+- **Eliche di riferimento integrate (`USA` & `B-004-2`) e "Confronta con 3 Riferimenti":** aggiunto il caricamento automatico del profilo calibrato (metrologia misurata completa + tutti i 5 punti CFD OpenFOAM v2412 in cache + anteprima 3D scalata al diametro reale) quando i file CAD privati `USA.stp` / `B-004-2.stp` non sono presenti nella cartella locale. Ora il click su `USA`, `B-004-2` e su **Confronta con 3 Riferimenti** funziona immediatamente senza errori.
+- **Fix definitivo slider `Sfocatura desktop` su macOS:** spostata la `NSVisualEffectView` come sibling dietro la `contentView` Qt (`[contentView superview]`, `NSWindowBelow` rispetto a `contentView`) anziché subview figlio sopra la vista Qt; ora la sfocatura si applica esclusivamente allo sfondo desktop dietro KaioScale senza mai sfocare l'interfaccia dell'applicazione.
+- **Fix slider `Trasparenza` Liquid Glass:** bilanciata la curva di opacità delle card e dello sfondo fino al 100% mantenendo sempre una soglia cristallina leggibile così l'applicazione rimane perfettamente nitida e utilizzabile senza mai scomparire.
+- **Schermo intero reale su macOS (nascondimento Dock e Barra dei Menu):** il pulsante ingrandimento in alto a destra, il doppio clic sulla barra superiore e le scorciatoie `⌃⌘F` / `F11` attivano ora la modalità full-screen reale con `NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar` (auto-hide del Dock e della Barra dei Menu di macOS come nelle app native), con ripristino automatico alla disattivazione della finestra, con `Esc` o all'uscita.
+
+### Migliorato
+- **Barra inferiore e Confronto A/B estesi a 8 eliche contemporaneamente:** aumentata la capacità della barra inferiore (`BottomPropellerPillBar`) e del Confronto da 4 a **8 eliche** (comprese le 3 di riferimento), con layout compatto adattivo, palette grafico estesa a 8 colori distinti, rimozione sincronizzata dal Confronto o con clic destro dalla barra e avviso chiaro in italiano al tentativo di superare le 8 eliche ("rimuovine una dal confronto").
+
 ## [3.0.0-beta.2] — KAIOSCALE V3 BETA: Download Diretto Wi-Fi MyChron, Grafici Race Studio + "Aggiungi Funzione", Analisi Ovale Motonautico & Debloat macOS
 
 ### Aggiunto

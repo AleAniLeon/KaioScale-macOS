@@ -233,3 +233,218 @@ def test_glass_slider_exact_mouse_mapping_and_apple_silicon_pcores(monkeypatch):
     monkeypatch.setattr(cfg_mod, "detect_physical_cpu_cores", lambda: 12)
     monkeypatch.setattr(cfg_mod, "detect_perf_cpu_cores", lambda: 6)
     assert cfg_mod.detect_default_mpi_cores() == 6
+
+
+def test_builtin_reference_propellers_fallback_and_3ref_comparison(tmp_path):
+    """
+    Even when private CAD files (USA.stp / B-004-2.stp) are NOT bundled in assets/examples/,
+    loading USA, B-004-2, and 'Confronta con 3 Riferimenti' must succeed cleanly with exact
+    OpenFOAM v2412 cached CFD results and calibrated metrology!
+    """
+    from src.core.config import get_examples_dir
+    from src.geometry.step_loader import load_reference_propeller
+
+    # Verify fallback explicitly against an isolated examples dir containing ONLY F125_OPT_V2.step
+    isolated_ex = tmp_path / "examples"
+    isolated_ex.mkdir()
+    src_opt = get_examples_dir() / "F125_OPT_V2.step"
+    assert src_opt.is_file()
+    (isolated_ex / "F125_OPT_V2.step").write_bytes(src_opt.read_bytes())
+
+    pd_usa = load_reference_propeller("USA.stp", examples_dir=isolated_ex)
+    pd_b004 = load_reference_propeller("B-004-2.stp", examples_dir=isolated_ex)
+    assert pd_usa["name"] == "USA"
+    assert pd_usa["geom_hash"] == "b209b797cf59bec5"
+    assert pd_usa["is_builtin_reference"] is True
+    assert abs(pd_usa["metrology"]["D_mm"] - 169.21) < 0.05
+    assert abs(pd_usa["metrology"]["pitch_chord_07_in"] - 10.64) < 0.02
+    assert len(pd_usa["aligned_tris_mm"]) > 1000
+
+    assert pd_b004["name"] == "B-004-2"
+    assert pd_b004["geom_hash"] == "024962c0f1c8b2d5"
+    assert pd_b004["is_builtin_reference"] is True
+    assert abs(pd_b004["metrology"]["D_mm"] - 165.0) < 0.05
+    assert abs(pd_b004["metrology"]["pitch_chord_07_in"] - 9.77) < 0.02
+    assert len(pd_b004["aligned_tris_mm"]) > 1000
+
+    # End-to-end GUI: load USA, B-004-2, and Confronta con 3 Riferimenti with zero errors
+    app = QApplication.instance() or QApplication([])
+    win = KaioScaleMainWindow(lang="it", autoload_default=True)
+    win._load_example_prop("USA.stp", auto_sim=True, sync_override=True)
+    assert win._prop_data is not None and win._prop_data["name"] == "USA"
+    assert win._last_sim_results is not None
+    assert win._last_sim_results["data_source"] == "cfd_real"
+    assert abs(win._last_sim_results["lap"]["vmax_kmh"] - 131.28) < 0.5
+
+    win._load_example_prop("B-004-2.stp", auto_sim=True, sync_override=True)
+    assert win._prop_data is not None and win._prop_data["name"] == "B-004-2"
+    assert win._last_sim_results["data_source"] == "cfd_real"
+    assert abs(win._last_sim_results["lap"]["vmax_kmh"] - 124.22) < 0.5
+
+    win._clear_comparison()
+    win._load_all_3_examples_into_comparison()
+    names = [it["name"] for it in win._comparison_items]
+    assert set(names) >= {"F125_OPT_V2", "USA", "B-004-2"}
+    assert win.tab_cmp.tbl_cmp.rowCount() == 3
+    win.close()
+
+
+def test_bottom_dock_and_comparison_support_8_propellers_and_block_9th():
+    """Bottom dock and comparison must hold up to 8 propellers, warn on 9th, and sync removal."""
+    from src.ui.main_window import MAX_COMPARISON_PROPELLERS
+
+    app = QApplication.instance() or QApplication([])
+    win = KaioScaleMainWindow(lang="it", autoload_default=True)
+    win.resize(1280, 760)
+    win.show()
+    app.processEvents()
+
+    bar = win.tabs.bottom_bar
+    assert MAX_COMPARISON_PROPELLERS == 8
+    assert bar.MAX_SLOTS == 8
+    assert bar.count() == 3  # F125_OPT_V2, USA, B-004-2
+
+    # Add 5 custom propellers -> total 8 slots filled cleanly!
+    for i in range(1, 6):
+        ok = bar.sync_active_propeller(f"Custom_{i}", f"/tmp/Custom_{i}.stp")
+        assert ok is True
+    assert bar.count() == 8
+    app.processEvents()
+
+    # All 8 pills + '+' button must remain inside 1280px window width!
+    add_right = bar._btn_add.mapTo(bar, bar._btn_add.rect().bottomRight()).x()
+    assert add_right <= bar.width() + 2, f"8-propeller dock overflowed 1280px bar: {add_right} > {bar.width()}"
+
+    # Attempting to add a 9th propeller must be refused cleanly
+    assert bar.is_full_for("Custom_9", "/tmp/Custom_9.stp") is True
+    assert bar.sync_active_propeller("Custom_9", "/tmp/Custom_9.stp") is False
+    assert bar.count() == 8
+
+    # Comparison list also enforces 8-propeller cap and removal frees dock slot
+    win._comparison_items.clear()
+    base_pd = dict(win._prop_data)
+    base_sim = dict(win._last_sim_results)
+    for i in range(8):
+        pd_i = dict(base_pd)
+        pd_i["name"] = f"Custom_{i}" if i >= 3 else ("F125_OPT_V2", "USA", "B-004-2")[i]
+        pd_i["geom_hash"] = f"hash_{i:04d}"
+        win._comparison_items.append({"name": pd_i["name"], "prop_data": pd_i, "sim": base_sim})
+
+    # Trying to add a 9th distinct propeller to comparison must not exceed 8
+    win._prop_data = dict(base_pd, name="Custom_9", geom_hash="hash_0009")
+    win._last_sim_results = base_sim
+    win._add_current_to_comparison()
+    assert len(win._comparison_items) == 8
+
+    # Removing one propeller from comparison frees its slot in BOTH comparison and bottom dock
+    bar.sync_active_propeller("Custom_1", "/tmp/Custom_1.stp")
+    rem_idx = next(idx for idx, it in enumerate(win._comparison_items) if it["name"] == "Custom_4")
+    win._remove_comparison_row(rem_idx)
+    assert len(win._comparison_items) == 7
+    assert bar.count() == 7
+    assert bar.is_full_for("Custom_9", "/tmp/Custom_9.stp") is False
+    win.close()
+
+
+def test_macos_vibrancy_behind_content_view_legible_transparency_and_true_fullscreen(monkeypatch):
+    """
+    Verify:
+      1. `_attach_macos_vibrancy_view` attaches NSVisualEffectView to `[contentView superview]`
+         positioned NSWindowBelow (-1) relativeTo `contentView` (NEVER as child of `contentView`!).
+      2. At 100% transparency, FrostedGlassCard stays genuinely translucent AND clearly legible
+         (alpha >= 65 and <= 145) so the UI never disappears.
+      3. On macOS, `toggle_window_fullscreen_or_maximize` enters true Full Screen with Dock &
+         Menu Bar auto-hide (`NS_APP_PRESENTATION_FULLSCREEN == 0x0A`) and restores cleanly on exit.
+    """
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+    from src.ui import frameless_window as fw_mod
+    from src.ui import mica as mica_mod
+    from src.ui.design_tokens import get_theme_manager
+    from src.ui.glass_engine import FrostedGlassCard
+
+    # 1. Verify AppKit vibrancy view hierarchy ordering (sibling below contentView, NEVER child!)
+    calls: list[tuple] = []
+
+    def _fake_msg(_objc, target, sel_name, restype=None, argtypes=(), *args):
+        calls.append((target, sel_name, args))
+        if sel_name == b"superview":
+            return 9001  # NSThemeFrame / NSNextStepFrame
+        return None
+
+    monkeypatch.setattr(mica_mod, "_macos_msg", _fake_msg)
+    ok = mica_mod._attach_macos_vibrancy_view(object(), content_view=1001, ve_ptr=2002)
+    assert ok is True
+    assert any(
+        t == 9001 and sel == b"addSubview:positioned:relativeTo:" and args == (2002, -1, 1001)
+        for (t, sel, args) in calls
+    ), f"NSVisualEffectView was not attached behind contentView in superview: {calls}"
+    assert not any(
+        t == 1001 and sel == b"addSubview:positioned:relativeTo:"
+        for (t, sel, _args) in calls
+    ), "NSVisualEffectView MUST NEVER be added as a child subview of Qt's contentView!"
+
+    # 2. Verify FrostedGlassCard remains clearly visible (never vanishes) even at 100% transparency
+    app = QApplication.instance() or QApplication([])
+    tm = get_theme_manager()
+    orig = (tm.transparency, tm.glass_tint)
+    try:
+        tm.set_os_accessibility_override(transparency_enabled=True, high_contrast=False)
+        tm.set_glass_tint(58, persist=False)
+        tm.set_transparency(100, persist=False)
+        card = FrostedGlassCard(radius=24, elevated=True)
+        card.setAttribute(Qt.WA_TranslucentBackground, True)
+        card.resize(320, 180)
+        card.show()
+        app.processEvents()
+        img = QImage(320, 180, QImage.Format_RGBA8888)
+        img.fill(Qt.transparent)
+        card.render(img)
+        arr = np.frombuffer(bytes(img.constBits()), dtype=np.uint8).reshape((180, 320, 4))
+        med_alpha = float(np.median(arr[30:150, 40:280, 3]))
+        assert 70.0 <= med_alpha <= 150.0, f"Card alpha at 100% transparency out of legible glass band: {med_alpha}"
+        card.close()
+    finally:
+        tm.set_os_accessibility_override(transparency_enabled=None, high_contrast=None)
+        tm.set_transparency(orig[0], persist=False)
+        tm.set_glass_tint(orig[1], persist=False)
+
+    # 3. Verify macOS true Full Screen toggles presentation options (auto-hide Dock & Menu Bar)
+    assert mica_mod.NS_APP_PRESENTATION_FULLSCREEN == 0x0A
+    pres_events: list[bool] = []
+    monkeypatch.setattr(fw_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(fw_mod, "set_macos_fullscreen_presentation", lambda _w, fs: pres_events.append(bool(fs)) or True)
+    monkeypatch.setattr(fw_mod, "apply_window_backdrop", lambda *_a, **_kw: True)
+
+    class _DummyWin:
+        def __init__(self):
+            self._fs = False
+
+        def isFullScreen(self):
+            return self._fs
+
+        def isMaximized(self):
+            return False
+
+        def showFullScreen(self):
+            self._fs = True
+
+        def showNormal(self):
+            self._fs = False
+
+        def geometry(self):
+            return None
+
+        def setGeometry(self, _g):
+            pass
+
+        def screen(self):
+            return None
+
+    dw = _DummyWin()
+    fw_mod.toggle_window_fullscreen_or_maximize(dw)
+    assert dw.isFullScreen() is True
+    assert pres_events == [True]
+    fw_mod.toggle_window_fullscreen_or_maximize(dw)
+    assert dw.isFullScreen() is False
+    assert pres_events == [True, False]

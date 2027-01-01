@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 3.0.0-beta.2)"
+        description: "Release version (e.g. 3.0.0-beta.3)"
         required: true
-        default: "3.0.0-beta.2"
+        default: "3.0.0-beta.3"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V3 BETA (v3.0.0-beta.1) per macOS: risoluzione definitiva errore CFD 132 (SIGILL) su Apple Silicon con gestione robusta checkpoint/retry/integrita, nuova sezione autonoma Telemetrie (AiM MyChron 5/5S/6, XRK/XRZ/CSV/GPX, selettori Liquid Glass, confronto giri GPS con delta-time e settori, grafici sincronizzati e mappa circuito) e auto-updater OTA con rollback automatico."
+        default: "KAIOSCALE V3 BETA (v3.0.0-beta.3) per macOS: fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi fino a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e modalita schermo intero reale con auto-hide del Dock e Barra dei Menu."
       runner:
         description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
@@ -101,7 +101,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Download diretto Wi-Fi sessioni AiM MyChron 5/5S/6 (TCP :2000), grafici stile Race Studio con zoom X sincronizzato e Auto-Y, 'Aggiungi Funzione' (Math Channels), analisi ovali motonautici 4 settori (R1/B1/R2/B2) e debloating bundle macOS."
+            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e schermo intero reale con auto-hide del Dock e Barra dei Menu."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -172,7 +172,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Download diretto Wi-Fi sessioni AiM MyChron 5/5S/6 (TCP :2000), grafici stile Race Studio con zoom X sincronizzato e Auto-Y, 'Aggiungi Funzione' (Math Channels), analisi ovali motonautici 4 settori (R1/B1/R2/B2) e debloating bundle macOS."
+            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e schermo intero reale con auto-hide del Dock e Barra dei Menu."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then

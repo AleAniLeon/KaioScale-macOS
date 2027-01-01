@@ -298,7 +298,7 @@ STONE_SAGE_LIGHT = ThemePalette(
     chart_bg="rgba(255, 255, 255, 0)",
     chart_grid="#D4D6CE",
     chart_axis="#555C59",
-    chart_series=("#2D7869", "#4B6773", "#8E7B64", "#B85D57", "#538E7C", "#667A8E"),
+    chart_series=("#2D7869", "#4B6773", "#8E7B64", "#B85D57", "#538E7C", "#667A8E", "#9B6D9A", "#B88438"),
     viewport_bg_top="rgba(244, 243, 238, 170)",
     viewport_bg_bottom="rgba(232, 234, 229, 200)",
 )
@@ -365,7 +365,7 @@ STONE_SAGE_DARK = ThemePalette(
     chart_bg="rgba(20, 24, 29, 0)",
     chart_grid="#2D353E",
     chart_axis="#9AA6A8",
-    chart_series=("#5CB8A5", "#7DA3B8", "#BFA88A", "#D47B74", "#74C4AE", "#8EA3BD"),
+    chart_series=("#5CB8A5", "#7DA3B8", "#BFA88A", "#D47B74", "#74C4AE", "#8EA3BD", "#C291C4", "#D9A452"),
     viewport_bg_top="#1B2128",
     viewport_bg_bottom="#14181E",
 )
@@ -436,7 +436,7 @@ OCEAN_LIGHT = ThemePalette(
     chart_bg="rgba(255, 255, 255, 0)",
     chart_grid="#CFD8E4",
     chart_axis="#526072",
-    chart_series=("#346890", "#6186A8", "#478A86", "#B86266", "#7689B0", "#8A7D68"),
+    chart_series=("#346890", "#6186A8", "#478A86", "#B86266", "#7689B0", "#8A7D68", "#9E6C9C", "#B8843E"),
     viewport_bg_top="rgba(241, 245, 251, 172)",
     viewport_bg_bottom="rgba(227, 234, 244, 202)",
 )
@@ -503,7 +503,7 @@ OCEAN_DARK = ThemePalette(
     chart_bg="rgba(17, 24, 34, 0)",
     chart_grid="#293749",
     chart_axis="#93A8BE",
-    chart_series=("#72ACDA", "#5CB8A5", "#94A3C8", "#D67C7E", "#84C5DF", "#BFA98B"),
+    chart_series=("#72ACDA", "#5CB8A5", "#94A3C8", "#D67C7E", "#84C5DF", "#BFA98B", "#C694C8", "#DCA758"),
     viewport_bg_top="#172230",
     viewport_bg_bottom="#111924",
 )
@@ -574,7 +574,7 @@ GRAPHITE_LIGHT = ThemePalette(
     chart_bg="rgba(255, 255, 255, 0)",
     chart_grid="#D3D6DC",
     chart_axis="#555B66",
-    chart_series=("#434C59", "#788596", "#4D7C72", "#AE5F5E", "#8D96A3", "#646B75"),
+    chart_series=("#434C59", "#788596", "#4D7C72", "#AE5F5E", "#8D96A3", "#646B75", "#8B6C94", "#A87E40"),
     viewport_bg_top="rgba(243, 244, 247, 172)",
     viewport_bg_bottom="rgba(231, 234, 239, 202)",
 )
@@ -641,7 +641,7 @@ GRAPHITE_DARK = ThemePalette(
     chart_bg="rgba(19, 21, 26, 0)",
     chart_grid="#2E333C",
     chart_axis="#9CA4B2",
-    chart_series=("#B8C5D6", "#7E93AC", "#68B099", "#D47E7E", "#99A3B0", "#BFA98B"),
+    chart_series=("#B8C5D6", "#7E93AC", "#68B099", "#D47E7E", "#99A3B0", "#BFA98B", "#C294C8", "#D6A558"),
     viewport_bg_top="#1B1F25",
     viewport_bg_bottom="#13161B",
 )
