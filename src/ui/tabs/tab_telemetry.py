@@ -2174,3 +2174,22 @@ class TabTelemetry(QWidget):
             self.lbl_anomalies.setText("<b>Rilievi dati:</b><br>• " + "<br>• ".join(summ.anomalies))
         else:
             self.lbl_anomalies.setText("Nessuna anomalia rilevata nei segnali e nei campioni della sessione.")
+
+    def get_rox_ai_context(self):
+        """
+        Return `(active_session, last_comparison, effective_channels)` on-demand when the user
+        explicitly clicks the RoxAI orb button. Never runs in background.
+        """
+        sess = self._active_session
+        cmp_res = self._last_cmp
+        extra = dict(self._effective_channels) if self._effective_channels else {}
+        if sess is None:
+            rec = self._selected_session_row()
+            if rec and rec.get("session_id"):
+                try:
+                    sess = self.db.load_session(rec["session_id"])
+                    cmp_res = None
+                    extra = build_effective_channels(sess, self.db.list_math_channels())
+                except Exception:
+                    sess = None
+        return sess, cmp_res, extra

@@ -2,6 +2,15 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [4.0.0-beta.1] — KAIOSCALE V4 BETA — AI POWERED: Assistente Telemetrie RoxAI
+
+### Aggiunto
+- **RoxAI — Ingegnere di Pista AI integrato nella sezione Telemetrie:**
+  - Nuovo pulsante circolare Liquid Glass con logo elica AI dedicato nello slot libero in basso a sinistra dell'app (visibile solo nella sezione **Telemetrie**; zero attività AI in background finché non viene premuto).
+  - **Motore AI 100% gratuito e sempre funzionante:** usa il backend cloud gratuito Pollinations AI senza bisogno di chiavi API, con supporto opzionale per Ollama locale, Google Gemini Free Tier e Groq Free Tier, e fallback deterministico **RoxAI Core Locale** completamente offline per funzionare anche in campo gara senza internet.
+  - **Anti-jailbreak e blocco fuori ambito multi-livello:** filtro deterministico IT/EN contro jailbreak, prompt injection, leetspeak, smuggling base64, indirect injection dai metadati e richieste non inerenti alla telemetria/motonautica/karting.
+  - **Scansione diagnostica automatica e "chicche" ingegneristiche reali:** rilevamento automatico surriscaldamento H2O/EGT/CHT, carico motore a freddo (rischio grippaggio), deriva termica giro dopo giro, picchi di ventilazione/cavitazione elica (impennata RPM con calo velocità), bilanciamento elica scarica/carica e sottocoppia in uscita boa, possibili misfire, Giro Teorico Ottimale con margine recuperabile e settore più debole, zone critiche di perdita nel confronto giri e controllo salute batteria/sonde/GPS.
+
 ## [3.0.0-beta.3] — KAIOSCALE V3 BETA: Riferimenti Integrati USA & B-004-2, Barra 8 Eliche, Fix Sfocatura/Trasparenza macOS & Schermo Intero Reale
 
 ### Corretto

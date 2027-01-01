@@ -654,11 +654,17 @@ class AnimatedTabHost(QWidget):
         mid = QHBoxLayout()
         mid.setSpacing(14)
 
-        # Left floating pill sidebar centered vertically like the reference!
+        # Left floating pill sidebar + bottom-left free slot hosting RoxAI orb (shown ONLY in Telemetrie)
+        from src.ui.widgets.rox_ai_panel import RoxAiOrbButton
+
+        self._rox_ai_btn = RoxAiOrbButton(self)
+        self._rox_ai_btn.hide()
+
         side_col = QVBoxLayout()
-        side_col.setContentsMargins(0, 12, 0, 12)
-        side_col.addWidget(self._nav, 0, Qt.AlignVCenter)
-        side_col.addStretch()
+        side_col.setContentsMargins(0, 12, 0, 10)
+        side_col.addWidget(self._nav, 0, Qt.AlignTop | Qt.AlignHCenter)
+        side_col.addStretch(1)
+        side_col.addWidget(self._rox_ai_btn, 0, Qt.AlignBottom | Qt.AlignHCenter)
         mid.addLayout(side_col)
 
         # Large frosted inner container (36px radius, 12px pad -> 24px concentric bento cards!)
@@ -681,6 +687,10 @@ class AnimatedTabHost(QWidget):
     @property
     def bottom_bar(self) -> BottomPropellerPillBar:
         return self._bottom_bar
+
+    @property
+    def rox_ai_button(self):
+        return self._rox_ai_btn
 
     def addTab(self, widget: QWidget, label: str, icon_name: str = "") -> int:
         idx = self._stack.addWidget(widget)

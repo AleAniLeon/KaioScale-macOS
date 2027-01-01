@@ -245,6 +245,7 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
         self._comparison_items: list[dict] = []
         self._revealed_tabs: set[int] = set()
         self._last_easy_sig: tuple | None = None
+        self._rox_ai_dialog = None
 
         self._sim_config = copy.deepcopy(DEFAULT_SIM_CONFIG)
         self._sim_config["cpu_cores"] = detect_default_mpi_cores()
@@ -482,6 +483,7 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
         self.tabs.bottom_bar.propeller_selected.connect(self._on_bottom_bar_prop_selected)
         self.tabs.bottom_bar.propeller_removed.connect(self._on_bottom_bar_prop_removed)
         self.tabs.bottom_bar.add_file_clicked.connect(self._on_bottom_bar_add_clicked)
+        self.tabs.rox_ai_button.clicked.connect(self._open_rox_ai_assistant)
 
         self.tab_prop.load_file_requested.connect(lambda p: self._load_prop_path(p, auto_sim=True))
         self.tab_prop.load_example_requested.connect(lambda fn: self._load_example_prop(fn, auto_sim=True))
@@ -720,9 +722,13 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
     def _on_tab_changed(self, idx: int):
         if 0 <= idx < len(_PAGE_TITLES):
             self.lbl_page_title.setText(_PAGE_TITLES[idx])
-        # Telemetrie is fully independent from propeller selector dock
+        # Telemetrie is fully independent from propeller selector dock and exposes the RoxAI orb bottom-left
         if hasattr(self.tabs, "bottom_bar"):
             self.tabs.bottom_bar.setVisible(idx != 6)
+        if hasattr(self.tabs, "rox_ai_button"):
+            self.tabs.rox_ai_button.setVisible(idx == 6)
+        if idx != 6 and self._rox_ai_dialog is not None and self._rox_ai_dialog.isVisible():
+            self._rox_ai_dialog.hide()
         if idx == 3:
             self.tab_res.replay_gauge_animations()
         elif idx == 4:
@@ -743,14 +749,10 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
 
     def _refresh_env_badge(self):
         try:
-            from src.cfd.environment import (
-                detect_docker_openfoam,
-                detect_macos_openfoam,
-                detect_windows_openfoam,
-                detect_wsl_openfoam,
-            )
             pal = get_theme_manager().palette
             if sys.platform == "darwin":
+                from src.cfd.environment import detect_docker_openfoam, detect_macos_openfoam
+
                 mac_info = detect_macos_openfoam()
                 doc_info = detect_docker_openfoam()
                 if mac_info.get("available"):
@@ -766,6 +768,8 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
                     self.btn_env_top.setToolTip("OpenFOAM macOS non ancora configurato: clicca per configurarlo.")
                     self.btn_env_top.setStyleSheet(f"border-color: {pal.indigo}; color: {pal.indigo}; padding: 6px 12px;")
                 return
+            from src.cfd.environment import detect_windows_openfoam, detect_wsl_openfoam
+
             win_info = detect_windows_openfoam()
             wsl_info = detect_wsl_openfoam()
             if win_info.get("available"):
@@ -1347,6 +1351,22 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
         dlg.exec()
         self._refresh_env_badge()
 
+    def _open_rox_ai_assistant(self):
+        """Activate RoxAI Telemetry Assistant ONLY when the user clicks the bottom-left RoxAI orb."""
+        from .widgets.rox_ai_panel import RoxAiAssistantDialog
+
+        if self._rox_ai_dialog is None:
+            self._rox_ai_dialog = RoxAiAssistantDialog(self.tab_tel.get_rox_ai_context, parent=self)
+        self._rox_ai_dialog.refresh_from_active_session()
+        if not self._rox_ai_dialog.isVisible():
+            geo = self.frameGeometry()
+            x = geo.left() + max(24, (geo.width() - self._rox_ai_dialog.width()) // 2)
+            y = geo.top() + max(36, (geo.height() - self._rox_ai_dialog.height()) // 2)
+            self._rox_ai_dialog.move(x, y)
+            self._rox_ai_dialog.show()
+        self._rox_ai_dialog.raise_()
+        self._rox_ai_dialog.activateWindow()
+
     def _toggle_glass_popover(self):
         if self._glass_popover is None:
             self._glass_popover = GlassQuickPopover(self)
@@ -1431,6 +1451,8 @@ class KaioScaleMainWindow(FramelessGlassWindowMixin, QMainWindow):
             except Exception:
                 pass
         try:
+            if self._rox_ai_dialog is not None:
+                self._rox_ai_dialog.close()
             if sys.platform == "darwin":
                 set_macos_fullscreen_presentation(self, False)
             self._desktop_lum_timer.stop()

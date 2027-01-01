@@ -25,7 +25,7 @@ from src.ui.widgets.prop_3d_viewer import _compute_blade_ids
 
 
 def test_macos_version_and_cfd_runner_scripts(tmp_path):
-    assert APP_VERSION.startswith("3.")
+    assert APP_VERSION.startswith("4.")
     assert OTA_GITHUB_REPO == "AleAniLeon/KaioScale-macOS"
 
     # 1. Native Homebrew macOS OpenFOAM runner script

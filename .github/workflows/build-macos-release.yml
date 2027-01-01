@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 3.0.0-beta.3)"
+        description: "Release version (e.g. 4.0.0-beta.1)"
         required: true
-        default: "3.0.0-beta.3"
+        default: "4.0.0-beta.1"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V3 BETA (v3.0.0-beta.3) per macOS: fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi fino a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e modalita schermo intero reale con auto-hide del Dock e Barra dei Menu."
+        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.1) per macOS: nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (pallino elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, settori, sensori + chat AI cloud gratis e fallback offline)."
       runner:
         description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
@@ -101,7 +101,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e schermo intero reale con auto-hide del Dock e Barra dei Menu."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (logo elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, boe/settori, batteria/sonde + chat AI cloud gratis e fallback offline)."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -172,7 +172,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V3 BETA (v${VER}) macOS — Fix eliche di riferimento USA e B-004-2 + Confronta con 3 Riferimenti, barra inferiore e confronto estesi a 8 eliche con avviso al limite, fix definitivo slider Sfocatura desktop e Trasparenza su macOS e schermo intero reale con auto-hide del Dock e Barra dei Menu."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (logo elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, boe/settori, batteria/sonde + chat AI cloud gratis e fallback offline)."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then

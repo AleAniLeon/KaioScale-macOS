@@ -4,9 +4,9 @@ KaioScale Application Semantic Version & OTA GitHub Releases Feed Coordinates.
 import os
 import re
 
-APP_VERSION = "3.0.0-beta.3"
-APP_RELEASE_NAME = "KAIOSCALE V3 BETA"
-APP_VERSION_SHORT = "v3.0b"
+APP_VERSION = "4.0.0-beta.1"
+APP_RELEASE_NAME = "KAIOSCALE V4 BETA — AI POWERED"
+APP_VERSION_SHORT = "v4.0b"
 
 # Dedicated GitHub repository hosting macOS Releases + latest.json (Ed25519 signed).
 # Replaced automatically by release/release_ota_macos.py when configured, or overridden via KAIOSCALE_OTA_REPO.
