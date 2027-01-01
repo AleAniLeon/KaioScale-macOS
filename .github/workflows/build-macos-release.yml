@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 4.0.0-beta.3)"
+        description: "Release version (e.g. 4.0.0-beta.4)"
         required: true
-        default: "4.0.0-beta.3"
+        default: "4.0.0-beta.4"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.3) per macOS: barra superiore dedicata ai veri Delta Tempo e Delta Metri (coerenti in modalita Tempo e Distanza), rimossa barra zoom superflua per lasciare massimo spazio ai grafici, pannello valori live e mappa GPS stretti a destra."
+        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.4) per macOS Apple Silicon: barra Delta Tempo e Delta Metri ad alto contrasto sempre visibile, pannelli Telemetrie 100% modulabili (splitter orizzontali/verticali con salvataggio layout) e ottimizzazione fluidita 60-120 fps su Apple Silicon Retina per grafici, cursore, mappa GPS e Liquid Glass."
       runner:
         description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
