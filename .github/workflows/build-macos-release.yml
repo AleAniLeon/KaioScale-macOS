@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 4.0.0-beta.1)"
+        description: "Release version (e.g. 4.0.0-beta.2)"
         required: true
-        default: "4.0.0-beta.1"
+        default: "4.0.0-beta.2"
       publish:
         description: "Publish signed GitHub Release & OTA feed"
         type: boolean
@@ -17,7 +17,7 @@ on:
       notes:
         description: "Release notes (Italian)"
         required: false
-        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.1) per macOS: nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (pallino elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, settori, sensori + chat AI cloud gratis e fallback offline)."
+        default: "KAIOSCALE V4 BETA — AI POWERED (v4.0.0-beta.2) per macOS: nuova dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (in modalita Tempo e Distanza), mappa circuito GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta senza unita, slide orizzontale grafico con due dita sul trackpad e RoxAI potenziata su motori 2 tempi high-performance."
       runner:
         description: "Primary macOS Apple Silicon runner label (macos-15 or macos-26)"
         required: false
@@ -101,7 +101,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (logo elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, boe/settori, batteria/sonde + chat AI cloud gratis e fallback offline)."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (sia in modalita Tempo che Distanza), mappa GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta, slide orizzontale grafici a due dita sul trackpad e RoxAI potenziata per motori 2 tempi high-performance."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -172,7 +172,7 @@ jobs:
           fi
           NOTES="${{ github.event.inputs.notes }}"
           if [ -z "$NOTES" ]; then
-            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Nuovo assistente AI gratuito RoxAI integrato nelle Telemetrie (logo elica AI in basso a sinistra, attivazione solo su click, anti-jailbreak multi-livello, diagnosi automatica temperature H2O/EGT/CHT, cavitazione elica, giro teorico, boe/settori, batteria/sonde + chat AI cloud gratis e fallback offline)."
+            NOTES="KAIOSCALE V4 BETA — AI POWERED (v${VER}) macOS — Dashboard live valori canali e doppio delta Tempo/Metri sempre attivo (sia in modalita Tempo che Distanza), mappa GPS in basso a destra, analisi automatica settori su pulsante dedicato, barra canali compatta, slide orizzontale grafici a due dita sul trackpad e RoxAI potenziata per motori 2 tempi high-performance."
           fi
           PUB_FLAG=""
           if [[ "${{ github.event.inputs.publish }}" == "true" || "${{ github.ref }}" == refs/tags/v* ]]; then

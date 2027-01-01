@@ -2,6 +2,21 @@
 
 Tutte le modifiche rilevanti a **KaioScale per macOS** sono documentate in questo file.
 
+## [4.0.0-beta.2] — KAIOSCALE V4 BETA — AI POWERED: Dashboard Live Delta Tempo/Metri, Slide Trackpad 2 Dita & RoxAI 2T High-Performance
+
+### Migliorato
+- **Nuova Dashboard Live al Cursore & Layout Analisi Telemetrie:**
+  - **Analisi Automatica & Settori** messa in secondo piano (nascosta di default) con pulsante dedicato **`Analisi & Settori`** nella barra superiore per aprirla solo quando serve.
+  - **Valori Live dei canali selezionati** spostati in alto a destra (al posto della mappa) in formato ampio e leggibile a colpo d'occhio, con aggiornamento a 60 fps senza scritte piccole sopra i grafici.
+  - **Doppio Delta `TEMPO (Δt)` + `METRI (Δm)` sempre calcolato e ben visibile** nella dashboard live sia in modalità grafico **Distanza** sia in modalità **Tempo**.
+  - **Mappa Circuito GPS** spostata in basso a destra sotto i valori live.
+  - **Barra laterale canali ultra-compatta:** ristretta al minimo per leggere chiaramente i nomi dei canali rimuovendo le unità di misura ridondanti, dando ancora più larghezza ai grafici.
+- **Scorrimento Orizzontale Grafici con 2 Dita sul Trackpad:**
+  - Supporto nativo dello swipe orizzontale a due dita su trackpad macOS (`pixelDelta`), touchpad di precisione Windows e `Shift + rotella` per scorrere il grafico zoomato senza dover fare zoom out, più gesture pinch-to-zoom e Auto-Y sincronizzato.
+- **Potenziamento RoxAI per Motori 2 Tempi High-Performance:**
+  - Aggiunti rilevatori telemetrici dedicati ai 2T da competizione: tempo in coppia **On-The-Pipe / Off-Pipe / Muro Espansione**, diagnosi incrociata **EGT vs H2O** (carburazione magra vs portata raffreddamento), salita EGT a pieno gas in rettilineo (getto max / pescaggio vaschetta) e rischio **grippaggio in rilascio ad alti giri**.
+  - Arricchita la base tecnica 2T di RoxAI su carburazione (getto massimo, spillo conico, polverizzatore, minimo/vite aria, livello vaschetta, correzione densità aria RAD), lettura EGT/CHT/H2O, risonanza espansione, squish, curva anticipo accensione digitale e accoppiamento con elica di superficie e lift.
+
 ## [4.0.0-beta.1] — KAIOSCALE V4 BETA — AI POWERED: Assistente Telemetrie RoxAI
 
 ### Aggiunto
