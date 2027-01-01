@@ -30,7 +30,6 @@ from src.core.version import APP_VERSION
 _EXCLUDED_MODULES: tuple[str, ...] = (
     "tkinter",
     "pytest",
-    "unittest",
     "pydoc",
     "doctest",
     "pdb",
